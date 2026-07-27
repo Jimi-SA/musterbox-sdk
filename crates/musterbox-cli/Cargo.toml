@@ -1,0 +1,21 @@
+[package]
+name = "musterbox-cli"
+description = "MusterBox SDK CLI — workspace validation, diagnostics, packaging commands"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "musterbox"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+musterbox-core = { path = "../musterbox-core" }
+musterbox-protocol = { path = "../musterbox-protocol" }

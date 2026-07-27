@@ -1,0 +1,15 @@
+[package]
+name = "musterbox-testkit"
+description = "MusterBox SDK testkit — mock transport, fake server, deterministic sessions, failure simulation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+musterbox-core = { path = "../musterbox-core" }

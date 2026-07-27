@@ -1,0 +1,29 @@
+name: Isolation Enforcement
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  isolation:
+    name: Backend Isolation Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run isolation scanner
+        run: bash scripts/check-isolation.sh
+      - name: Verify no prohibited files
+        run: |
+          echo "Checking for prohibited files..."
+          FOUND=0
+          for f in .env .env.local .env.production .env.development; do
+            if find . -name "$f" -not -path "*/target/*" -not -path "*/.git/*" | grep -q .; then
+              echo "FAIL: found $f"
+              FOUND=1
+            fi
+          done
+          if [ "$FOUND" -eq 0 ]; then
+            echo "No prohibited files found"
+          fi

@@ -1,0 +1,67 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/musterbox-core",
+    "crates/musterbox-protocol",
+    "crates/musterbox-runtime",
+    "crates/musterbox-client",
+    "crates/musterbox-storage",
+    "crates/musterbox-ffi",
+    "crates/musterbox-testkit",
+    "crates/musterbox-cli",
+    "xtask",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85.0"
+authors = ["MusterBox Team"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/musterbox/musterbox-sdk"
+description = "MusterBox cross-engine SDK — bridge, not intelligence"
+keywords = ["gaming", "sdk", "cross-engine", "musterbox"]
+categories = ["game-development", "api-bindings"]
+
+[workspace.dependencies]
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+exit = "warn"
+print_stdout = "warn"
+dbg_macro = "warn"
+
+[profile.dev]
+opt-level = 0
+debug = true
+lto = "off"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.test]
+opt-level = 0
+debug = true
+split-debuginfo = "packed"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+
+[profile.release-with-debug]
+inherits = "release"
+debug = true
+strip = "none"
