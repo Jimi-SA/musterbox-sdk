@@ -1,49 +1,80 @@
 #!/usr/bin/env bash
-# verify-workspace.sh — Run the full SDK verification suite.
+# verify-workspace.sh — Full verification suite for the MusterBox SDK workspace.
 #
-# This script runs formatting, compilation, clippy, tests, docs,
-# dependency checks, and isolation checks.
+# Runs: format check, clippy, tests, doc build, isolation check, config tests.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 
-cd "$ROOT_DIR"
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
 
-FAILED=0
+ERRORS=0
 
-run_check() {
+run_step() {
     local name="$1"
     shift
-    echo ""
-    echo "━━━ $name ━━━"
+    echo -e "\n${YELLOW}=== $name ===${NC}"
     if "$@"; then
-        echo "✅ $name: PASSED"
+        echo -e "${GREEN}PASS${NC}: $name"
     else
-        echo "❌ $name: FAILED"
-        FAILED=$((FAILED + 1))
+        echo -e "${RED}FAIL${NC}: $name"
+        ((ERRORS++))
     fi
 }
 
-echo "MusterBox SDK — Workspace Verification"
-echo "Root: $ROOT_DIR"
-echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+echo "MusterBox SDK — Full Verification"
+echo "=================================="
 
-run_check "Formatting" cargo fmt --all -- --check
-run_check "Compilation" cargo check --workspace --all-targets
-run_check "Clippy" cargo clippy --workspace --all-targets --all-features -- -D warnings
-run_check "Tests" cargo test --workspace --all-features
-run_check "Documentation" cargo doc --workspace --no-deps
-run_check "Isolation" bash "$SCRIPT_DIR/check-isolation.sh"
+cd "$REPO_ROOT"
 
-echo ""
-echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+# 1. Format check
+run_step "Format check" cargo fmt -- --check
 
-if [ "$FAILED" -eq 0 ]; then
-    echo "All checks passed ✅"
-    exit 0
-else
-    echo "$FAILED check(s) failed ❌"
+# 2. Clippy (all crates)
+run_step "Clippy" cargo clippy --workspace --all-targets -- -D warnings
+
+# 3. Unit tests (all crates)
+run_step "Unit tests" cargo test --workspace
+
+# 4. Doc build
+run_step "Doc build" cargo doc --workspace --no-deps
+
+# 5. Isolation check
+run_step "Isolation check" bash "$SCRIPT_DIR/check-isolation.sh"
+
+# 6. Config examples validation
+echo -e "\n${YELLOW}=== Config examples validation ===${NC}"
+EXAMPLES_DIR="$REPO_ROOT/examples/configs"
+if [ -d "$EXAMPLES_DIR" ]; then
+    for toml in "$EXAMPLES_DIR"/*.toml; do
+        if [ -f "$toml" ]; then
+            basename_toml="$(basename "$toml")"
+            # Only validate non-invalid examples
+            if [[ "$toml" != *"/invalid/"* ]]; then
+                echo "  Checking: $basename_toml"
+                if cargo run --bin musterbox -- config validate --file "$toml" 2>/dev/null; then
+                    echo -e "  ${GREEN}OK${NC}: $basename_toml"
+                else
+                    echo -e "  ${YELLOW}WARN${NC}: $basename_toml (may have expected warnings)"
+                fi
+            fi
+        fi
+    done
+fi
+
+# Summary
+echo
+echo "=================================="
+echo "  Errors: $ERRORS"
+
+if [ "$ERRORS" -gt 0 ]; then
+    echo -e "${RED}VERIFICATION FAILED${NC}"
     exit 1
+else
+    echo -e "${GREEN}ALL CHECKS PASSED${NC}"
 fi

@@ -1,0 +1,23 @@
+[package]
+name = "musterbox-config"
+description = "MusterBox SDK configuration — versioned manifest, validation, normalization, fingerprinting"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+musterbox-core = { path = "../musterbox-core" }
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+sha2.workspace = true
+proptest = { workspace = true, optional = true }
+
+[dev-dependencies]
+proptest.workspace = true

@@ -1,0 +1,32 @@
+# MusterBox SDK Configuration — Production Safe
+# Conservative settings for live integration.
+
+schema_version = 1
+
+[game]
+game_id = "production-game"
+display_name = "Production Game"
+environment = "production"
+
+[sdk]
+log_level = "warn"
+offline_buffering = true
+event_queue_capacity = 4000
+shutdown_timeout_ms = 10000
+
+[transport]
+request_timeout_ms = 30000
+connect_timeout_ms = 15000
+max_retry_attempts = 5
+retry_base_delay_ms = 1000
+retry_max_delay_ms = 60000
+
+[events]
+batch_size = 100
+flush_interval_ms = 5000
+max_event_size_bytes = 262144
+
+[diagnostics]
+enabled = false
+include_platform_info = false
+include_engine_info = false

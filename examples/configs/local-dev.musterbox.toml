@@ -1,0 +1,32 @@
+# MusterBox SDK Configuration — Local Development
+# Relaxed settings for local testkit use.
+
+schema_version = 1
+
+[game]
+game_id = "local-dev"
+display_name = "Local Dev"
+environment = "local"
+
+[sdk]
+log_level = "debug"
+offline_buffering = false
+event_queue_capacity = 500
+shutdown_timeout_ms = 1000
+
+[transport]
+request_timeout_ms = 5000
+connect_timeout_ms = 2000
+max_retry_attempts = 1
+retry_base_delay_ms = 100
+retry_max_delay_ms = 1000
+
+[events]
+batch_size = 5
+flush_interval_ms = 200
+max_event_size_bytes = 32768
+
+[diagnostics]
+enabled = true
+include_platform_info = true
+include_engine_info = true

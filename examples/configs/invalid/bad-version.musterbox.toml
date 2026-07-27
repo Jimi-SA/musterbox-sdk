@@ -1,0 +1,6 @@
+# INVALID: Unsupported schema version
+
+schema_version = 999
+
+[game]
+game_id = "test-game"

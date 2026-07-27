@@ -1,0 +1,10 @@
+# INVALID: Retry base > max
+
+schema_version = 1
+
+[game]
+game_id = "test-game"
+
+[transport]
+retry_base_delay_ms = 50000
+retry_max_delay_ms = 1000

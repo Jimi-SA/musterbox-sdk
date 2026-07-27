@@ -1,0 +1,10 @@
+# INVALID: Debug log in production
+
+schema_version = 1
+
+[game]
+game_id = "test-game"
+environment = "production"
+
+[sdk]
+log_level = "debug"

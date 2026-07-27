@@ -1,0 +1,32 @@
+# MusterBox SDK Configuration — Complete
+# All sections with explicit values.
+
+schema_version = 1
+
+[game]
+game_id = "my-game"
+display_name = "My Game"
+environment = "sandbox"
+
+[sdk]
+log_level = "info"
+offline_buffering = true
+event_queue_capacity = 1000
+shutdown_timeout_ms = 5000
+
+[transport]
+request_timeout_ms = 10000
+connect_timeout_ms = 10000
+max_retry_attempts = 5
+retry_base_delay_ms = 500
+retry_max_delay_ms = 30000
+
+[events]
+batch_size = 25
+flush_interval_ms = 1000
+max_event_size_bytes = 65536
+
+[diagnostics]
+enabled = true
+include_platform_info = true
+include_engine_info = true

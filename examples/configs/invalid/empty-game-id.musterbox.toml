@@ -1,0 +1,6 @@
+# INVALID: Empty game_id
+
+schema_version = 1
+
+[game]
+game_id = ""

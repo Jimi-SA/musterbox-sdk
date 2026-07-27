@@ -1,0 +1,9 @@
+# INVALID: Zero batch size
+
+schema_version = 1
+
+[game]
+game_id = "test-game"
+
+[events]
+batch_size = 0

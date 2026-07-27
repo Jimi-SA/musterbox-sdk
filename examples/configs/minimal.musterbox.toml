@@ -1,0 +1,7 @@
+# MusterBox SDK Configuration — Minimal
+# Only required fields; everything else uses defaults.
+
+schema_version = 1
+
+[game]
+game_id = "my-game"

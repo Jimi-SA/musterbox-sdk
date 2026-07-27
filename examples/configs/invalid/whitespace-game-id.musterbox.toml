@@ -1,0 +1,6 @@
+# INVALID: Whitespace in game_id
+
+schema_version = 1
+
+[game]
+game_id = "has spaces"

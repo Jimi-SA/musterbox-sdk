@@ -1,0 +1,32 @@
+# MusterBox SDK Configuration — Staging
+# Pre-production verification.
+
+schema_version = 1
+
+[game]
+game_id = "staging-game"
+display_name = "Staging Game"
+environment = "staging"
+
+[sdk]
+log_level = "warn"
+offline_buffering = true
+event_queue_capacity = 2000
+shutdown_timeout_ms = 5000
+
+[transport]
+request_timeout_ms = 15000
+connect_timeout_ms = 10000
+max_retry_attempts = 5
+retry_base_delay_ms = 1000
+retry_max_delay_ms = 30000
+
+[events]
+batch_size = 50
+flush_interval_ms = 2000
+max_event_size_bytes = 131072
+
+[diagnostics]
+enabled = true
+include_platform_info = true
+include_engine_info = true

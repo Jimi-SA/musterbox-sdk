@@ -1,0 +1,12 @@
+# INVALID: Batch exceeds queue capacity
+
+schema_version = 1
+
+[game]
+game_id = "test-game"
+
+[sdk]
+event_queue_capacity = 10
+
+[events]
+batch_size = 100
