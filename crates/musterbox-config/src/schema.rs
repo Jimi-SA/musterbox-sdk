@@ -186,6 +186,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::unwrap_used)]
     fn schema_has_required_fields() {
         let schema = generate_schema();
         let required = schema["required"].as_array().unwrap();

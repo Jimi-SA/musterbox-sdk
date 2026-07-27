@@ -210,7 +210,7 @@ mod tests {
             ConfigErrorCode::DeprecatedField,
             ConfigErrorCode::UnsafeProductionConfig,
         ];
-        let strings: Vec<&str> = codes.iter().map(|c| c.code_str()).collect();
+        let strings: Vec<&str> = codes.iter().map(ConfigErrorCode::code_str).collect();
         let unique: std::collections::HashSet<&str> = strings.iter().copied().collect();
         assert_eq!(strings.len(), unique.len());
     }

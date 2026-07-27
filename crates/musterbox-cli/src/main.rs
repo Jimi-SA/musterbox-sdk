@@ -13,7 +13,7 @@
 //!
 //! The CLI does not connect to any backend. It operates entirely locally.
 
-#![allow(clippy::print_stdout)]
+#![allow(clippy::print_stdout, clippy::exit)]
 
 use std::path::PathBuf;
 

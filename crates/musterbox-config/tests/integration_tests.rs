@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used, clippy::unwrap_used)]
 //! Integration tests for musterbox-config — roundtrip and cross-module tests.
 
 use musterbox_config::*;

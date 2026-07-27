@@ -64,6 +64,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[allow(clippy::expect_used)]
     fn parse_minimal_toml() {
         let toml = r#"
 schema_version = 1
@@ -84,6 +85,7 @@ game_id = "test-game"
     }
 
     #[test]
+    #[allow(clippy::expect_used)]
     fn parse_minimal_json() {
         let json = r#"{"schema_version": 1, "game": {"game_id": "test"}}"#;
         let config = parse_json(json).expect("should parse");
