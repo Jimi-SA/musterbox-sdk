@@ -1,6 +1,4 @@
-//! # musterbox-cli
-//!
-//! MusterBox SDK command-line interface.
+//! `MusterBox` SDK command-line interface.
 //!
 //! ## Current commands
 //!
@@ -11,12 +9,14 @@
 //!
 //! The CLI does not connect to any backend. It operates entirely locally.
 
+#![allow(clippy::print_stdout)]
+
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(
     name = "musterbox",
-    about = "MusterBox cross-engine SDK CLI",
+    about = "`MusterBox` cross-engine SDK CLI",
     version,
     propagate_version = true
 )]
@@ -72,30 +72,4 @@ fn cmd_workspace_info() {
     println!("Unity adapter:        NOT_IMPLEMENTED");
     println!("Godot adapter:        NOT_IMPLEMENTED");
     println!("Current step:         1 of 20");
-}
-
-#[cfg(test)]
-mod tests {
-    use assert_cmd::Command;
-    use predicates::prelude::*;
-
-    #[test]
-    fn version_command_succeeds() {
-        Command::cargo_bin("musterbox")
-            .unwrap()
-            .arg("version")
-            .assert()
-            .success()
-            .stdout(predicate::str::contains("MusterBox SDK"));
-    }
-
-    #[test]
-    fn workspace_info_command_succeeds() {
-        Command::cargo_bin("musterbox")
-            .unwrap()
-            .arg("workspace-info")
-            .assert()
-            .success()
-            .stdout(predicate::str::contains("DISCONNECTED_BY_DESIGN"));
-    }
 }

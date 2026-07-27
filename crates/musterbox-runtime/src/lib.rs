@@ -1,6 +1,6 @@
 //! # musterbox-runtime
 //!
-//! The runtime crate of the MusterBox cross-engine SDK.
+//! The runtime crate of the `MusterBox` cross-engine SDK.
 //!
 //! ## Responsibility
 //!
@@ -19,9 +19,10 @@
 //! This crate provides only documentation and placeholder types.
 
 /// Runtime state indicator.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RuntimeState {
     /// No runtime active.
+    #[default]
     Dormant,
     /// Runtime is initializing.
     Initializing,
@@ -33,14 +34,9 @@ pub enum RuntimeState {
 
 impl RuntimeState {
     /// Returns true if the runtime can accept work.
+    #[must_use]
     pub const fn can_accept_work(self) -> bool {
         matches!(self, Self::Active)
-    }
-}
-
-impl Default for RuntimeState {
-    fn default() -> Self {
-        Self::Dormant
     }
 }
 

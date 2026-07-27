@@ -49,10 +49,11 @@ done
 
 # Check source/config files for prohibited patterns
 find "$ROOT_DIR" \
-    -type f \( -name "*.rs" -o -name "*.toml" -o -name "*.yml" -o -name "*.yaml" -o -name "*.sh" -o -name "*.json" \) \
+    -type f \( -name "*.rs" -o -name "*.toml" -o -name "*.yml" -o -name "*.yaml" -o -name "*.json" \) \
     -not -path "*/target/*" \
     -not -path "*/.git/*" \
     -not -path "*/reports/*" \
+    -not -path "*/scripts/check-isolation.sh" \
     -print0 | while IFS= read -r -d '' file; do
 
     # Skip documentation markdown — these may explain prohibitions

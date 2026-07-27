@@ -1,6 +1,6 @@
 //! # musterbox-client
 //!
-//! The client crate of the MusterBox cross-engine SDK.
+//! The client crate of the `MusterBox` cross-engine SDK.
 //!
 //! ## Responsibility
 //!
@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 /// No network URLs or credentials are included.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClientConfig {
-    /// Application identifier assigned by MusterBox.
+    /// Application identifier assigned by `MusterBox`.
     pub app_id: String,
     /// Whether to operate in offline/sandbox mode.
     pub offline_mode: bool,
@@ -33,6 +33,7 @@ pub struct ClientConfig {
 
 impl ClientConfig {
     /// Create a new client configuration.
+    #[must_use]
     pub fn new(app_id: &str) -> Self {
         Self {
             app_id: app_id.to_string(),
@@ -51,12 +52,14 @@ pub struct SdkClient {
 
 impl SdkClient {
     /// Create a new SDK client (placeholder).
-    pub fn new(config: ClientConfig) -> Self {
+    #[must_use]
+    pub const fn new(config: ClientConfig) -> Self {
         Self { config }
     }
 
     /// Return the current configuration.
-    pub fn config(&self) -> &ClientConfig {
+    #[must_use]
+    pub const fn config(&self) -> &ClientConfig {
         &self.config
     }
 }

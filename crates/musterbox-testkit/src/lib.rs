@@ -1,6 +1,6 @@
 //! # musterbox-testkit
 //!
-//! The test kit crate of the MusterBox cross-engine SDK.
+//! The test kit crate of the `MusterBox` cross-engine SDK.
 //!
 //! ## Responsibility
 //!
@@ -27,6 +27,7 @@ pub struct DeterministicIdGen {
 
 impl DeterministicIdGen {
     /// Create a new ID generator with the given prefix.
+    #[must_use]
     pub fn new(prefix: &str) -> Self {
         Self {
             counter: 0,
@@ -41,12 +42,13 @@ impl DeterministicIdGen {
     }
 
     /// Reset the counter.
-    pub fn reset(&mut self) {
+    pub const fn reset(&mut self) {
         self.counter = 0;
     }
 
     /// Return the current count.
-    pub fn count(&self) -> u64 {
+    #[must_use]
+    pub const fn count(&self) -> u64 {
         self.counter
     }
 }
@@ -56,6 +58,10 @@ pub struct DeterministicAssert;
 
 impl DeterministicAssert {
     /// Assert two values are equal and provide a clear test message.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `actual` is not equal to `expected`.
     pub fn assert_eq<T: PartialEq + std::fmt::Debug>(actual: &T, expected: &T, label: &str) {
         assert_eq!(actual, expected, "Deterministic assertion failed: {label}");
     }
@@ -67,21 +73,21 @@ mod tests {
 
     #[test]
     fn deterministic_id_gen_produces_sequential_ids() {
-        let mut gen = DeterministicIdGen::new("test");
-        assert_eq!(gen.next_id(), "test-000001");
-        assert_eq!(gen.next_id(), "test-000002");
-        assert_eq!(gen.next_id(), "test-000003");
-        assert_eq!(gen.count(), 3);
+        let mut id_gen = DeterministicIdGen::new("test");
+        assert_eq!(id_gen.next_id(), "test-000001");
+        assert_eq!(id_gen.next_id(), "test-000002");
+        assert_eq!(id_gen.next_id(), "test-000003");
+        assert_eq!(id_gen.count(), 3);
     }
 
     #[test]
     fn deterministic_id_gen_reset() {
-        let mut gen = DeterministicIdGen::new("test");
-        gen.next_id();
-        gen.next_id();
-        gen.reset();
-        assert_eq!(gen.count(), 0);
-        assert_eq!(gen.next_id(), "test-000001");
+        let mut id_gen = DeterministicIdGen::new("test");
+        id_gen.next_id();
+        id_gen.next_id();
+        id_gen.reset();
+        assert_eq!(id_gen.count(), 0);
+        assert_eq!(id_gen.next_id(), "test-000001");
     }
 
     #[test]

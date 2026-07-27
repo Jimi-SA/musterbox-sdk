@@ -1,6 +1,6 @@
 //! # musterbox-protocol
 //!
-//! The protocol crate of the MusterBox cross-engine SDK.
+//! The protocol crate of the `MusterBox` cross-engine SDK.
 //!
 //! ## Responsibility
 //!
@@ -33,10 +33,11 @@ impl ProtocolVersion {
     pub const CURRENT: Self = Self {
         major: 1,
         minor: 0,
-        minor_patch: 0,
+        patch: 0,
     };
 
     /// Create a new protocol version.
+    #[must_use]
     pub const fn new(major: u16, minor: u16, patch: u16) -> Self {
         Self {
             major,
@@ -111,6 +112,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::panic)]
     fn error_payload_serializes() {
         let ep = ErrorPayload {
             code: "TEST_ERROR".into(),
@@ -118,7 +120,9 @@ mod tests {
             severity: ErrorSeverity::Error,
             retryable: false,
         };
-        let json = serde_json::to_string(&ep).unwrap();
+        let Ok(json) = serde_json::to_string(&ep) else {
+            panic!("serialization should succeed");
+        };
         assert!(json.contains("TEST_ERROR"));
     }
 }

@@ -1,6 +1,6 @@
 //! # musterbox-core
 //!
-//! The foundation crate of the MusterBox cross-engine SDK.
+//! The foundation crate of the `MusterBox` cross-engine SDK.
 //!
 //! ## Responsibility
 //!
@@ -21,7 +21,7 @@
 //! - No engine-specific imports
 //! - No business logic that belongs server-side
 //!
-//! The SDK is a **bridge**, not the intelligence or authority of MusterBox.
+//! The SDK is a **bridge**, not the intelligence or authority of `MusterBox`.
 //! Any local result is provisional until accepted by the backend.
 
 /// SDK version information.
@@ -37,6 +37,7 @@ pub struct SdkVersion {
 
 impl SdkVersion {
     /// Returns the current SDK version.
+    #[must_use]
     pub const fn current() -> Self {
         Self {
             semver: env!("CARGO_PKG_VERSION"),
@@ -56,6 +57,7 @@ pub struct ProtocolVersion {
 
 impl ProtocolVersion {
     /// Create a new protocol version.
+    #[must_use]
     pub const fn new(major: u16, minor: u16, patch: u16) -> Self {
         Self {
             major,
@@ -65,6 +67,7 @@ impl ProtocolVersion {
     }
 
     /// Check if this version is compatible with another (same major).
+    #[must_use]
     pub const fn is_compatible_with(&self, other: &Self) -> bool {
         self.major == other.major
     }
@@ -80,9 +83,10 @@ impl std::fmt::Display for ProtocolVersion {
 ///
 /// The SDK transitions through these states as it initializes, operates,
 /// and shuts down. The backend is the authority on session validity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SdkLifecycle {
     /// SDK instance created but not initialized.
+    #[default]
     Uninitialized,
     /// SDK is initializing (loading config, preparing transport).
     Initialized,
@@ -102,19 +106,15 @@ pub enum SdkLifecycle {
 
 impl SdkLifecycle {
     /// Returns true if the SDK can accept commands in this state.
+    #[must_use]
     pub const fn accepts_commands(self) -> bool {
         matches!(self, Self::Ready | Self::Degraded)
     }
 
     /// Returns true if the SDK is in a terminal state.
+    #[must_use]
     pub const fn is_terminal(self) -> bool {
         matches!(self, Self::Stopped | Self::Failed)
-    }
-}
-
-impl Default for SdkLifecycle {
-    fn default() -> Self {
-        Self::Uninitialized
     }
 }
 

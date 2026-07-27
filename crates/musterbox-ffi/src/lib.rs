@@ -1,6 +1,6 @@
 //! # musterbox-ffi
 //!
-//! The FFI crate of the MusterBox cross-engine SDK.
+//! The FFI crate of the `MusterBox` cross-engine SDK.
 //!
 //! ## Responsibility
 //!
@@ -71,6 +71,7 @@ impl AbiVersion {
     };
 
     /// Check compatibility (same major version).
+    #[must_use]
     pub const fn is_compatible(&self, other: &Self) -> bool {
         self.major == other.major
     }
@@ -103,9 +104,21 @@ mod tests {
 
     #[test]
     fn abi_version_compatibility() {
-        let v1 = AbiVersion { major: 1, minor: 0, patch: 0 };
-        let v2 = AbiVersion { major: 1, minor: 2, patch: 3 };
-        let v3 = AbiVersion { major: 2, minor: 0, patch: 0 };
+        let v1 = AbiVersion {
+            major: 1,
+            minor: 0,
+            patch: 0,
+        };
+        let v2 = AbiVersion {
+            major: 1,
+            minor: 2,
+            patch: 3,
+        };
+        let v3 = AbiVersion {
+            major: 2,
+            minor: 0,
+            patch: 0,
+        };
         assert!(v1.is_compatible(&v2));
         assert!(!v1.is_compatible(&v3));
     }
