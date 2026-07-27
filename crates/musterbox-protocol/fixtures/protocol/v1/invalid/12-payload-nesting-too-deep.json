@@ -1,0 +1,45 @@
+{
+  "metadata": {
+    "envelope": {
+      "protocol_version": { "major": 1, "minor": 0 },
+      "message_id": "msg-nesting-test",
+      "created_at": "2026-07-27T12:00:00.000Z"
+    },
+    "command_kind": "event-submission-requested"
+  },
+  "command": {
+    "events": [
+      {
+        "namespace": "musterbox.gameplay",
+        "kind": "player-scored",
+        "payload": {
+          "deeply": {
+            "nested": {
+              "value": {
+                "too": {
+                  "deep": {
+                    "now": {
+                      "six": {
+                        "levels": {
+                          "seven": {
+                            "eight": {
+                              "nine": {
+                                "ten": {
+                                  "eleven": "oops"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

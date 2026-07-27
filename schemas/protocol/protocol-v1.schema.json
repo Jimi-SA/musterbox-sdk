@@ -1,0 +1,356 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://musterbox.dev/schemas/protocol/v1",
+  "title": "MusterBox Protocol v1",
+  "description": "JSON Schema for MusterBox SDK Protocol version 1.x message envelopes",
+  "type": "object",
+  "required": ["protocol_version", "message_id", "category"],
+  "properties": {
+    "protocol_version": {
+      "$ref": "#/$defs/ProtocolVersion"
+    },
+    "message_id": {
+      "$ref": "#/$defs/MessageId"
+    },
+    "category": {
+      "$ref": "#/$defs/MessageCategory"
+    },
+    "correlation_id": { "type": "string", "maxLength": 128 },
+    "causation_id": { "type": "string", "maxLength": 128 },
+    "session_id": { "type": "string", "maxLength": 128 },
+    "game_id": { "type": "string", "maxLength": 128 },
+    "sequence": { "$ref": "#/$defs/SequenceNumber" },
+    "created_at": { "$ref": "#/$defs/ProtocolTimestamp" },
+    "sent_at": { "$ref": "#/$defs/ProtocolTimestamp" },
+    "expires_at": { "$ref": "#/$defs/ProtocolTimestamp" },
+    "extensions": { "$ref": "#/$defs/ExtensionMap" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "category": { "const": "command" } } },
+      "then": { "$ref": "#/$defs/CommandEnvelope" }
+    },
+    {
+      "if": { "properties": { "category": { "const": "event" } } },
+      "then": { "$ref": "#/$defs/EventEnvelope" }
+    },
+    {
+      "if": { "properties": { "category": { "const": "response" } } },
+      "then": { "$ref": "#/$defs/ResponseEnvelope" }
+    },
+    {
+      "if": { "properties": { "category": { "const": "acknowledgement" } } },
+      "then": { "$ref": "#/$defs/AcknowledgementEnvelope" }
+    }
+  ],
+  "$defs": {
+    "ProtocolVersion": {
+      "type": "object",
+      "required": ["major", "minor"],
+      "properties": {
+        "major": { "type": "integer", "minimum": 0 },
+        "minor": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "MessageId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\\x00-\\x1f\\x7f\\\\]*$"
+    },
+    "MessageCategory": {
+      "type": "string",
+      "enum": ["command", "event", "response", "acknowledgement", "error", "control"]
+    },
+    "ProtocolTimestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$"
+    },
+    "SequenceNumber": {
+      "type": "object",
+      "required": ["value", "scope"],
+      "properties": {
+        "value": { "type": "integer", "minimum": 0, "maximum": 18446744073709551614 },
+        "scope": { "type": "string", "enum": ["session", "stream", "participant", "match"] }
+      },
+      "additionalProperties": false
+    },
+    "ProtocolValue": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "boolean" },
+        { "type": "integer" },
+        { "type": "number" },
+        { "type": "string", "maxLength": 8192 },
+        {
+          "type": "array",
+          "maxItems": 1024,
+          "items": { "$ref": "#/$defs/ProtocolValue" }
+        },
+        {
+          "type": "object",
+          "maxProperties": 128,
+          "additionalProperties": { "$ref": "#/$defs/ProtocolValue" }
+        }
+      ]
+    },
+    "ExtensionMap": {
+      "type": "array",
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/ProtocolExtension" }
+    },
+    "ProtocolExtension": {
+      "type": "object",
+      "required": ["namespace", "version", "required", "value"],
+      "properties": {
+        "namespace": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer", "minimum": 0 },
+        "required": { "type": "boolean" },
+        "value": { "$ref": "#/$defs/ProtocolValue" }
+      },
+      "additionalProperties": false
+    },
+    "ProtocolErrorCode": {
+      "type": "string",
+      "pattern": "^MBX-PROTOCOL-\\d{3}$"
+    },
+    "ErrorCategory": {
+      "type": "string",
+      "enum": [
+        "configuration", "validation", "authentication", "authorization",
+        "session", "protocol", "compatibility", "rate-limit", "timeout",
+        "network", "storage", "queue", "payload", "unsupported",
+        "conflict", "unavailable", "internal"
+      ]
+    },
+    "ErrorSeverity": {
+      "type": "string",
+      "enum": ["info", "warning", "error", "critical"]
+    },
+    "RetryDirective": {
+      "oneOf": [
+        { "const": "do-not-retry" },
+        { "const": "retry-immediately" },
+        { "type": "string", "pattern": "^retry-after-ms-\\d+$" },
+        { "const": "retry-with-new-session" },
+        { "const": "retry-after-reconfiguration" }
+      ]
+    },
+    "ProtocolError": {
+      "type": "object",
+      "required": ["code", "category", "message", "retryable", "retry_directive", "severity"],
+      "properties": {
+        "code": { "$ref": "#/$defs/ProtocolErrorCode" },
+        "category": { "$ref": "#/$defs/ErrorCategory" },
+        "message": { "type": "string", "minLength": 1 },
+        "retryable": { "type": "boolean" },
+        "retry_directive": { "$ref": "#/$defs/RetryDirective" },
+        "severity": { "$ref": "#/$defs/ErrorSeverity" },
+        "path": { "type": "string" },
+        "correlation_id": { "type": "string" },
+        "causation_id": { "type": "string" },
+        "safe_details": {
+          "type": "object",
+          "properties": {
+            "entries": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "CommandKind": {
+      "type": "string",
+      "enum": [
+        "sdk-initialize-requested", "session-open-requested", "session-close-requested",
+        "event-submission-requested", "flush-requested", "health-check-requested",
+        "compatibility-check-requested"
+      ]
+    },
+    "EventKind": {
+      "type": "string",
+      "enum": [
+        "sdk-initialized", "sdk-ready", "sdk-degraded", "sdk-stopping", "sdk-stopped",
+        "sdk-failure-observed", "configuration-accepted", "configuration-rejected",
+        "session-opening", "session-opened", "session-closing", "session-closed",
+        "event-queued", "event-batch-prepared", "event-acknowledged", "event-rejected",
+        "flush-started", "flush-completed", "compatibility-evaluated",
+        "gameplay-observation-submitted"
+      ]
+    },
+    "EventSource": {
+      "type": "string",
+      "enum": ["game-client", "engine-adapter", "sdk-core", "platform", "testkit", "unknown"]
+    },
+    "CommandEnvelope": {
+      "type": "object",
+      "required": ["metadata", "command"],
+      "properties": {
+        "metadata": { "$ref": "#/$defs/CommandMetadata" },
+        "command": { "$ref": "#/$defs/ProtocolValue" }
+      }
+    },
+    "CommandMetadata": {
+      "type": "object",
+      "required": ["envelope", "command_kind"],
+      "properties": {
+        "envelope": { "$ref": "#/$defs/EnvelopeMetadata" },
+        "command_kind": { "$ref": "#/$defs/CommandKind" },
+        "idempotency_key": { "type": "string", "maxLength": 128 }
+      }
+    },
+    "EnvelopeMetadata": {
+      "type": "object",
+      "required": ["protocol_version", "message_id", "created_at"],
+      "properties": {
+        "protocol_version": { "$ref": "#/$defs/ProtocolVersion" },
+        "message_id": { "$ref": "#/$defs/MessageId" },
+        "correlation_id": { "type": "string", "maxLength": 128 },
+        "causation_id": { "type": "string", "maxLength": 128 },
+        "session_id": { "type": "string", "maxLength": 128 },
+        "game_id": { "type": "string", "maxLength": 128 },
+        "sequence": { "$ref": "#/$defs/SequenceNumber" },
+        "created_at": { "$ref": "#/$defs/ProtocolTimestamp" },
+        "sent_at": { "$ref": "#/$defs/ProtocolTimestamp" },
+        "expires_at": { "$ref": "#/$defs/ProtocolTimestamp" },
+        "trace_context": {
+          "type": "object",
+          "required": ["trace_id", "span_id"],
+          "properties": {
+            "trace_id": { "type": "string" },
+            "span_id": { "type": "string" }
+          }
+        },
+        "extensions": { "$ref": "#/$defs/ExtensionMap" }
+      }
+    },
+    "EventEnvelope": {
+      "type": "object",
+      "required": ["metadata", "event"],
+      "properties": {
+        "metadata": { "$ref": "#/$defs/EventMetadata" },
+        "event": { "$ref": "#/$defs/ProtocolValue" }
+      }
+    },
+    "EventMetadata": {
+      "type": "object",
+      "required": ["envelope", "event_kind", "occurred_at", "observed_at", "source"],
+      "properties": {
+        "envelope": { "$ref": "#/$defs/EnvelopeMetadata" },
+        "event_kind": { "$ref": "#/$defs/EventKind" },
+        "occurred_at": { "$ref": "#/$defs/ProtocolTimestamp" },
+        "observed_at": { "$ref": "#/$defs/ProtocolTimestamp" },
+        "source": { "$ref": "#/$defs/EventSource" },
+        "source_instance": { "type": "string" },
+        "delivery_attempt": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ResponseEnvelope": {
+      "type": "object",
+      "required": ["metadata", "outcome"],
+      "properties": {
+        "metadata": { "$ref": "#/$defs/ResponseMetadata" },
+        "outcome": { "$ref": "#/$defs/ResponseOutcome" }
+      }
+    },
+    "ResponseMetadata": {
+      "type": "object",
+      "required": ["envelope", "command_message_id"],
+      "properties": {
+        "envelope": { "$ref": "#/$defs/EnvelopeMetadata" },
+        "command_message_id": { "$ref": "#/$defs/MessageId" },
+        "command_kind": { "type": "string" }
+      }
+    },
+    "ResponseOutcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["accepted"],
+          "properties": { "accepted": {} },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["rejected"],
+          "properties": { "rejected": { "$ref": "#/$defs/ProtocolError" } },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["deferred"],
+          "properties": { "deferred": { "$ref": "#/$defs/DeferredResponse" } },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "DeferredResponse": {
+      "type": "object",
+      "required": ["reference"],
+      "properties": {
+        "reference": { "type": "string" },
+        "estimated_wait_ms": { "type": "integer", "minimum": 0 },
+        "message": { "type": "string" }
+      }
+    },
+    "AcknowledgementEnvelope": {
+      "type": "object",
+      "required": ["metadata"],
+      "properties": {
+        "metadata": { "$ref": "#/$defs/AcknowledgementMetadata" }
+      }
+    },
+    "AcknowledgementMetadata": {
+      "type": "object",
+      "required": ["envelope", "acknowledged_message_id", "status"],
+      "properties": {
+        "envelope": { "$ref": "#/$defs/EnvelopeMetadata" },
+        "acknowledged_message_id": { "$ref": "#/$defs/MessageId" },
+        "status": {
+          "type": "string",
+          "enum": ["received", "accepted", "rejected", "duplicate", "deferred"]
+        },
+        "processed_at": { "$ref": "#/$defs/ProtocolTimestamp" },
+        "error": { "$ref": "#/$defs/ProtocolError" }
+      }
+    },
+    "CapabilitySet": {
+      "type": "object",
+      "properties": {
+        "protocol_versions": { "type": "array", "items": { "type": "string" } },
+        "categories": { "type": "array", "items": { "type": "string" } },
+        "features": { "type": "array", "items": { "type": "string" } },
+        "extensions": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "EventBatch": {
+      "type": "object",
+      "required": ["batch_id", "created_at", "count", "capacity", "events"],
+      "properties": {
+        "batch_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "created_at": { "$ref": "#/$defs/ProtocolTimestamp" },
+        "count": { "type": "integer", "minimum": 0 },
+        "capacity": { "type": "integer", "minimum": 1 },
+        "events": { "type": "array" }
+      }
+    },
+    "CanonicalMessage": {
+      "type": "object",
+      "required": ["version", "category", "kind", "id", "timestamp", "payload"],
+      "properties": {
+        "version": { "type": "string" },
+        "category": { "type": "string" },
+        "kind": { "type": "string" },
+        "id": { "type": "string" },
+        "timestamp": { "type": "integer" },
+        "payload": {},
+        "metadata": {}
+      }
+    },
+    "ContentFingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 hex-encoded content fingerprint"
+    }
+  }
+}

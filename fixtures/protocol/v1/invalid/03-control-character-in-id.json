@@ -1,0 +1,9 @@
+{
+  "metadata": {
+    "envelope": {
+      "protocol_version": { "major": 1, "minor": 0 },
+      "message_id": "msg-control-char-id"
+    }
+  },
+  "note": "this fixture contains a control character in the message_id and should be detected as invalid"
+}

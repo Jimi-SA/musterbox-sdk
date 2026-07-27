@@ -84,31 +84,57 @@ pub enum RetryDirective {
 
 /// Stable protocol error codes (MBX-PROTOCOL-NNN).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[allow(clippy::enum_variant_names)]
 pub enum ProtocolErrorCode {
+    #[serde(rename = "MBX-PROTOCOL-001")]
     UnsupportedProtocolVersion,
+    #[serde(rename = "MBX-PROTOCOL-002")]
     InvalidMessageCategory,
+    #[serde(rename = "MBX-PROTOCOL-003")]
     MissingRequiredMetadata,
+    #[serde(rename = "MBX-PROTOCOL-004")]
     InvalidIdentifier,
+    #[serde(rename = "MBX-PROTOCOL-005")]
     InvalidTimestamp,
+    #[serde(rename = "MBX-PROTOCOL-006")]
     InvalidSequenceNumber,
+    #[serde(rename = "MBX-PROTOCOL-007")]
     InvalidCorrelationChain,
+    #[serde(rename = "MBX-PROTOCOL-008")]
     PayloadTooLarge,
+    #[serde(rename = "MBX-PROTOCOL-009")]
     PayloadNestingTooDeep,
+    #[serde(rename = "MBX-PROTOCOL-010")]
     UnsupportedMessageKind,
+    #[serde(rename = "MBX-PROTOCOL-011")]
     DuplicateMessageIdentifier,
+    #[serde(rename = "MBX-PROTOCOL-012")]
     InvalidBatch,
+    #[serde(rename = "MBX-PROTOCOL-013")]
     ExpiredCommand,
+    #[serde(rename = "MBX-PROTOCOL-014")]
     InvalidIdempotencyKey,
+    #[serde(rename = "MBX-PROTOCOL-015")]
     InvalidExtensionNamespace,
+    #[serde(rename = "MBX-PROTOCOL-016")]
     ForbiddenReservedNamespace,
+    #[serde(rename = "MBX-PROTOCOL-017")]
     NonFiniteNumericValue,
+    #[serde(rename = "MBX-PROTOCOL-018")]
     InvalidAcknowledgement,
+    #[serde(rename = "MBX-PROTOCOL-019")]
     IncompatibleCapabilities,
+    #[serde(rename = "MBX-PROTOCOL-020")]
     MalformedSerializedMessage,
+    #[serde(rename = "MBX-PROTOCOL-021")]
     UnknownRequiredField,
+    #[serde(rename = "MBX-PROTOCOL-022")]
     InvalidResponseOutcome,
+    #[serde(rename = "MBX-PROTOCOL-023")]
     InconsistentEnvelopeMetadata,
+    #[serde(rename = "MBX-PROTOCOL-024")]
     UnsafeProtocolDetail,
+    #[serde(rename = "MBX-PROTOCOL-025")]
     CanonicalizationFailure,
 }
 

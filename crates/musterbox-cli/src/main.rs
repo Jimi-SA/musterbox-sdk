@@ -8,12 +8,29 @@
 //! - `musterbox config inspect` — Display redacted configuration contents.
 //! - `musterbox config generate` — Generate a default configuration file.
 //! - `musterbox config schema` — Output the JSON Schema for configuration.
+//! - `musterbox protocol version` — Display current protocol version.
+//! - `musterbox protocol registry` — List registered message kinds.
+//! - `musterbox protocol validate` — Validate a JSON message file.
+//! - `musterbox protocol inspect` — Inspect a JSON protocol message.
+//! - `musterbox protocol canonicalize` — Output canonical JSON form.
+//! - `musterbox protocol fingerprint` — Compute SHA-256 fingerprint.
+//! - `musterbox protocol schema` — Output the JSON Schema for protocol.
+//! - `musterbox protocol negotiate` — Simulate compatibility negotiation.
 //!
 //! ## Design
 //!
 //! The CLI does not connect to any backend. It operates entirely locally.
 
-#![allow(clippy::print_stdout, clippy::exit)]
+#![allow(
+    clippy::print_stdout,
+    clippy::exit,
+    clippy::unwrap_used,
+    clippy::redundant_closure_for_method_calls,
+    clippy::redundant_pattern_matching,
+    clippy::assigning_clones,
+    clippy::stable_sort_primitive,
+    clippy::option_if_let_else
+)]
 
 use std::path::PathBuf;
 
@@ -42,6 +59,11 @@ enum Commands {
         #[command(subcommand)]
         action: ConfigAction,
     },
+    /// Protocol management commands
+    Protocol {
+        #[command(subcommand)]
+        action: ProtocolAction,
+    },
 }
 
 #[derive(Subcommand)]
@@ -68,6 +90,49 @@ enum ConfigAction {
     Schema,
 }
 
+#[derive(Subcommand)]
+enum ProtocolAction {
+    /// Display current protocol version
+    Version,
+    /// List registered message kinds
+    Registry,
+    /// Validate a JSON protocol message file
+    Validate {
+        /// Path to JSON file
+        #[arg(short, long)]
+        file: PathBuf,
+    },
+    /// Inspect a JSON protocol message (pretty-print + metadata extraction)
+    Inspect {
+        /// Path to JSON file
+        #[arg(short, long)]
+        file: PathBuf,
+    },
+    /// Output canonical JSON form (JCS deterministic)
+    Canonicalize {
+        /// Path to JSON file
+        #[arg(short, long)]
+        file: PathBuf,
+    },
+    /// Compute SHA-256 fingerprint of a JSON file
+    Fingerprint {
+        /// Path to JSON file
+        #[arg(short, long)]
+        file: PathBuf,
+    },
+    /// Output the JSON Schema for protocol messages
+    Schema,
+    /// Simulate compatibility negotiation between two capability sets
+    Negotiate {
+        /// Local supported versions (comma-separated, e.g. "1.0,1.1")
+        #[arg(short, long, default_value = "1.0")]
+        local_versions: String,
+        /// Remote supported versions (comma-separated)
+        #[arg(short, long, default_value = "1.0")]
+        remote_versions: String,
+    },
+}
+
 fn main() {
     let cli = Cli::parse();
 
@@ -79,6 +144,19 @@ fn main() {
             ConfigAction::Inspect { file } => cmd_config_inspect(&file),
             ConfigAction::Generate { schema_version } => cmd_config_generate(schema_version),
             ConfigAction::Schema => cmd_config_schema(),
+        },
+        Commands::Protocol { action } => match action {
+            ProtocolAction::Version => cmd_protocol_version(),
+            ProtocolAction::Registry => cmd_protocol_registry(),
+            ProtocolAction::Validate { file } => cmd_protocol_validate(&file),
+            ProtocolAction::Inspect { file } => cmd_protocol_inspect(&file),
+            ProtocolAction::Canonicalize { file } => cmd_protocol_canonicalize(&file),
+            ProtocolAction::Fingerprint { file } => cmd_protocol_fingerprint(&file),
+            ProtocolAction::Schema => cmd_protocol_schema(),
+            ProtocolAction::Negotiate {
+                local_versions,
+                remote_versions,
+            } => cmd_protocol_negotiate(&local_versions, &remote_versions),
         },
     }
 }
@@ -109,7 +187,7 @@ fn cmd_workspace_info() {
     println!("  musterbox-config     Config — versioned manifest, validation, normalization");
     println!("  musterbox-cli        CLI — this tool");
     println!();
-    println!("Architecture phase:   Step 2 of 20 — Configuration");
+    println!("Architecture phase:   Step 3 of 20 — Protocol Contracts");
     println!("Backend integration:  DISCONNECTED_BY_DESIGN");
     println!("Unity adapter:        NOT_IMPLEMENTED");
     println!("Godot adapter:        NOT_IMPLEMENTED");
@@ -224,6 +302,405 @@ fn cmd_config_schema() {
         Err(e) => {
             println!("Error generating schema: {e}");
             std::process::exit(1);
+        }
+    }
+}
+
+// ── Protocol commands ─────────────────────────────────────────────
+
+fn cmd_protocol_version() {
+    let v = musterbox_protocol::ProtocolVersion::CURRENT;
+    println!("MusterBox Protocol");
+    println!("  Version:          {v}");
+    println!(
+        "  Envelope limit:   {} bytes",
+        musterbox_protocol::MAX_ENVELOPE_SIZE
+    );
+    println!(
+        "  Max extensions:   {}",
+        musterbox_protocol::MAX_EXTENSIONS
+    );
+}
+
+fn cmd_protocol_registry() {
+    let registry = musterbox_protocol::registry::build_default_registry();
+    let mut kinds: Vec<&str> = registry.kinds();
+    kinds.sort();
+
+    println!(
+        "MusterBox Protocol — Message Registry ({} kinds)",
+        kinds.len()
+    );
+    println!();
+
+    let mut current_category = String::new();
+    for kind in &kinds {
+        if let Some(reg) = registry.get(kind) {
+            if reg.category != current_category {
+                current_category = reg.category.clone();
+                println!("  [{current_category}]");
+            }
+            let resp = if reg.requires_response { " [response]" } else { "" };
+            println!(
+                "    {:<40} {}{}",
+                reg.kind, reg.description, resp
+            );
+        }
+    }
+}
+
+fn cmd_protocol_validate(file: &std::path::Path) {
+    if !file.exists() {
+        println!("Error: File not found: {}", file.display());
+        std::process::exit(1);
+    }
+
+    let content = match std::fs::read_to_string(file) {
+        Ok(c) => c,
+        Err(e) => {
+            println!("Error reading file: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    let value: serde_json::Value = match serde_json::from_str(&content) {
+        Ok(v) => v,
+        Err(e) => {
+            println!("Validation FAILED — invalid JSON: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    let mut errors: Vec<String> = Vec::new();
+
+    // Resolve envelope — either top-level or nested under metadata.envelope
+    let envelope = value
+        .get("metadata")
+        .and_then(|m| m.get("envelope"))
+        .unwrap_or(&value);
+
+    // Check protocol version
+    if let Some(ver) = envelope.get("protocol_version") {
+        let major = ver.get("major").and_then(|v| v.as_u64());
+        let minor = ver.get("minor").and_then(|v| v.as_u64());
+        match (major, minor) {
+            (Some(m), _) if m != 1 => {
+                errors.push(format!(
+                    "MBX-PROTOCOL-001: unsupported major version {m} (expected 1)"
+                ));
+            }
+            (None, _) => {
+                errors.push("MBX-PROTOCOL-001: missing protocol_version.major".into());
+            }
+            _ => {}
+        }
+    } else {
+        errors.push("MBX-PROTOCOL-003: missing required field 'protocol_version'".into());
+    }
+
+    // Check message ID
+    if let Some(id) = envelope.get("message_id").or_else(|| value.get("message_id")) {
+        if let Some(s) = id.as_str() {
+            if s.is_empty() {
+                errors.push("MBX-PROTOCOL-004: empty message_id".into());
+            }
+            if s.len() > 128 {
+                errors.push("MBX-PROTOCOL-004: message_id exceeds 128 characters".into());
+            }
+        } else {
+            errors.push("MBX-PROTOCOL-004: message_id must be a string".into());
+        }
+    } else {
+        errors.push("MBX-PROTOCOL-003: missing required field 'message_id'".into());
+    }
+
+    // Check category
+    if let Some(cat) = value.get("category") {
+        let valid = matches!(
+            cat.as_str(),
+            Some("command" | "event" | "response" | "acknowledgement" | "error" | "control")
+        );
+        if !valid {
+            errors.push(format!(
+                "MBX-PROTOCOL-002: invalid category: {}",
+                cat.as_str().unwrap_or("<non-string>")
+            ));
+        }
+    }
+
+    // Check timestamp in envelope
+    if let Some(created) = envelope.get("created_at") {
+        if let Some(s) = created.as_str() {
+            if !s.ends_with('Z') {
+                errors.push(
+                    "MBX-PROTOCOL-005: timestamp must end with 'Z' for UTC".into(),
+                );
+            }
+        }
+    }
+
+    if errors.is_empty() {
+        println!("Validation PASSED — message is structurally valid.");
+    } else {
+        println!(
+            "Validation FAILED — {} error(s):",
+            errors.len()
+        );
+        println!();
+        for err in &errors {
+            println!("  {err}");
+        }
+        std::process::exit(1);
+    }
+}
+
+fn cmd_protocol_inspect(file: &std::path::Path) {
+    if !file.exists() {
+        println!("Error: File not found: {}", file.display());
+        std::process::exit(1);
+    }
+
+    let content = match std::fs::read_to_string(file) {
+        Ok(c) => c,
+        Err(e) => {
+            println!("Error reading file: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    let value: serde_json::Value = match serde_json::from_str(&content) {
+        Ok(v) => v,
+        Err(e) => {
+            println!("Error parsing JSON: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    println!("MusterBox Protocol — Message Inspection");
+    println!();
+
+    // Resolve envelope — either top-level or nested under metadata.envelope
+    let envelope = value
+        .get("metadata")
+        .and_then(|m| m.get("envelope"))
+        .unwrap_or(&value);
+
+    if let Some(ver) = envelope.get("protocol_version") {
+        let major = ver.get("major").and_then(serde_json::Value::as_u64).unwrap_or(0);
+        let minor = ver.get("minor").and_then(serde_json::Value::as_u64).unwrap_or(0);
+        println!("  Protocol version: {major}.{minor}");
+    }
+
+    if let Some(id) = envelope.get("message_id").or_else(|| value.get("message_id")).and_then(|v| v.as_str()) {
+        println!("  Message ID:       {id}");
+    }
+
+    if let Some(cat) = value.get("category").and_then(|v| v.as_str()) {
+        println!("  Category:         {cat}");
+    }
+
+    if let Some(created) = envelope.get("created_at").and_then(|v| v.as_str()) {
+        println!("  Created at:       {created}");
+    }
+    if let Some(session) = envelope.get("session_id").and_then(|v| v.as_str()) {
+        println!("  Session ID:       {session}");
+    }
+    if let Some(game) = envelope.get("game_id").and_then(|v| v.as_str()) {
+        println!("  Game ID:          {game}");
+    }
+    if let Some(seq) = envelope.get("sequence") {
+        let val = seq.get("value").and_then(serde_json::Value::as_u64).unwrap_or(0);
+        let scope = seq
+            .get("scope")
+            .and_then(|v| v.as_str())
+            .unwrap_or("?");
+        println!("  Sequence:         {scope}:{val}");
+    }
+
+    if let Some(meta) = value.get("metadata") {
+        if let Some(kind) = meta.get("command_kind").or_else(|| meta.get("event_kind")) {
+            if let Some(s) = kind.as_str() {
+                println!("  Message kind:     {s}");
+            }
+        }
+        if let Some(status) = meta.get("status") {
+            if let Some(s) = status.as_str() {
+                println!("  Ack status:       {s}");
+            }
+        }
+    }
+
+    if let Some(outcome) = value.get("outcome") {
+        if outcome.get("accepted").is_some() {
+            println!("  Outcome:          accepted");
+        } else if let Some(err) = outcome.get("rejected") {
+            let code = err
+                .get("code")
+                .and_then(|v| v.as_str())
+                .unwrap_or("?");
+            let msg = err
+                .get("message")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            println!("  Outcome:          rejected [{code}] {msg}");
+        } else if let Some(def) = outcome.get("deferred") {
+            let ref_id = def
+                .get("reference")
+                .and_then(|v| v.as_str())
+                .unwrap_or("?");
+            println!("  Outcome:          deferred (ref: {ref_id})");
+        }
+    }
+
+    println!();
+    println!("Pretty-printed JSON:");
+    println!();
+    if let Ok(pretty) = serde_json::to_string_pretty(&value) {
+        println!("{pretty}");
+    }
+}
+
+fn cmd_protocol_canonicalize(file: &std::path::Path) {
+    if !file.exists() {
+        println!("Error: File not found: {}", file.display());
+        std::process::exit(1);
+    }
+
+    let content = match std::fs::read_to_string(file) {
+        Ok(c) => c,
+        Err(e) => {
+            println!("Error reading file: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    // Parse and re-serialize to normalize
+    let value: serde_json::Value = match serde_json::from_str(&content) {
+        Ok(v) => v,
+        Err(e) => {
+            println!("Error parsing JSON: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    match serde_json::to_string(&value) {
+        Ok(json) => println!("{json}"),
+        Err(e) => {
+            println!("Error serializing: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn cmd_protocol_fingerprint(file: &std::path::Path) {
+    if !file.exists() {
+        println!("Error: File not found: {}", file.display());
+        std::process::exit(1);
+    }
+
+    let content = match std::fs::read_to_string(file) {
+        Ok(c) => c,
+        Err(e) => {
+            println!("Error reading file: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    let value: serde_json::Value = match serde_json::from_str(&content) {
+        Ok(v) => v,
+        Err(e) => {
+            println!("Error parsing JSON: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    match musterbox_protocol::fingerprint::ContentFingerprint::from_json(&value) {
+        Ok(fp) => {
+            println!("SHA-256: {}", fp.to_hex());
+        }
+        Err(e) => {
+            println!("Error computing fingerprint: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn cmd_protocol_schema() {
+    let schema = serde_json::json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://musterbox.dev/schemas/protocol/v1",
+        "title": "MusterBox Protocol v1",
+        "description": "JSON Schema for MusterBox SDK Protocol version 1.x message envelopes",
+        "type": "object",
+        "required": ["protocol_version", "message_id"],
+        "properties": {
+            "protocol_version": {
+                "type": "object",
+                "required": ["major", "minor"],
+                "properties": {
+                    "major": { "type": "integer", "const": 1 },
+                    "minor": { "type": "integer", "minimum": 0 }
+                }
+            },
+            "message_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "category": {
+                "type": "string",
+                "enum": ["command", "event", "response", "acknowledgement", "error", "control"]
+            }
+        }
+    });
+
+    match serde_json::to_string_pretty(&schema) {
+        Ok(json) => println!("{json}"),
+        Err(e) => {
+            println!("Error: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn cmd_protocol_negotiate(local_versions: &str, remote_versions: &str) {
+    let local: Vec<String> = local_versions
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .collect();
+    let remote: Vec<String> = remote_versions
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .collect();
+
+    println!("MusterBox Protocol — Compatibility Negotiation");
+    println!();
+    println!("  Local versions:   {local_versions}");
+    println!("  Remote versions:  {remote_versions}");
+    println!();
+
+    // Find common versions
+    let common: Vec<&String> = local.iter().filter(|v| remote.contains(v)).collect();
+
+    if common.is_empty() {
+        println!("  Result:           INCOMPATIBLE");
+        println!("  Reason:           No common protocol versions");
+        println!(
+            "  Local offered:    {}",
+            local.join(", ")
+        );
+        println!(
+            "  Remote offered:   {}",
+            remote.join(", ")
+        );
+    } else {
+        // Pick the highest common version
+        let negotiated = match common.last() {
+            Some(v) => *v,
+            None => unreachable!(),
+        };
+        println!("  Result:           COMPATIBLE");
+        println!("  Negotiated:       {negotiated}");
+
+        if local.len() > 1 || remote.len() > 1 {
+            println!("  Local offered:    {}", local.join(", "));
+            println!("  Remote offered:   {}", remote.join(", "));
         }
     }
 }

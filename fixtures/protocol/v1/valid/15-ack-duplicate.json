@@ -1,0 +1,12 @@
+{
+  "metadata": {
+    "envelope": {
+      "protocol_version": { "major": 1, "minor": 0 },
+      "message_id": "ack-002",
+      "created_at": "2026-07-27T12:03:01.000Z"
+    },
+    "acknowledged_message_id": "cmd-event-submit-001",
+    "status": "duplicate",
+    "processed_at": "2026-07-27T12:03:01.000Z"
+  }
+}

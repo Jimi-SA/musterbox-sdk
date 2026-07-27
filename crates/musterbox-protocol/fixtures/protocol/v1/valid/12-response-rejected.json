@@ -1,0 +1,20 @@
+{
+  "metadata": {
+    "envelope": {
+      "protocol_version": { "major": 1, "minor": 0 },
+      "message_id": "resp-rejected-001",
+      "created_at": "2026-07-27T12:02:01.000Z"
+    },
+    "command_message_id": "cmd-session-open-001"
+  },
+  "outcome": {
+    "type": "rejected",
+    "code": "MBX-PROTOCOL-004",
+    "category": "validation",
+    "message": "invalid game identifier",
+    "retryable": false,
+    "retry_directive": "do-not-retry",
+    "severity": "error",
+    "path": "command.game_id"
+  }
+}

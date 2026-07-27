@@ -20,6 +20,7 @@ impl std::error::Error for InvalidSequence {}
 
 /// Sequence scope — identifies what a sequence number is scoped to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum SequenceScope {
     /// Scoped to a session.
     Session,

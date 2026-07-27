@@ -1,0 +1,25 @@
+{
+  "metadata": {
+    "envelope": {
+      "protocol_version": { "major": 1, "minor": 0 },
+      "message_id": "evt-gameplay-001",
+      "correlation_id": "corr-002",
+      "session_id": "sess-001",
+      "game_id": "game-1",
+      "sequence": { "value": 2, "scope": "session" },
+      "created_at": "2026-07-27T12:01:02.000Z"
+    },
+    "event_kind": "gameplay-observation-submitted",
+    "occurred_at": "2026-07-27T12:01:02.000Z",
+    "observed_at": "2026-07-27T12:01:02.000Z",
+    "source": "game-client",
+    "source_instance": "unity-2022.3"
+  },
+  "event": {
+    "namespace": "musterbox.gameplay",
+    "kind": "player-scored",
+    "participant_id": "player-42",
+    "match_id": "match-001",
+    "payload": { "points": 150, "action": "headshot" }
+  }
+}

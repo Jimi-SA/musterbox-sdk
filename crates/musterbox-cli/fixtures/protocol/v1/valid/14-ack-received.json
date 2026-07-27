@@ -1,0 +1,12 @@
+{
+  "metadata": {
+    "envelope": {
+      "protocol_version": { "major": 1, "minor": 0 },
+      "message_id": "ack-001",
+      "created_at": "2026-07-27T12:03:00.000Z"
+    },
+    "acknowledged_message_id": "cmd-init-001",
+    "status": "received",
+    "processed_at": "2026-07-27T12:03:00.000Z"
+  }
+}

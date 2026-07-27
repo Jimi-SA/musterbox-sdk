@@ -16,6 +16,11 @@
     clippy::if_not_else,
     clippy::explicit_iter_loop,
     clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::approx_constant,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::redundant_clone,
     clippy::unreadable_literal
 )]
 

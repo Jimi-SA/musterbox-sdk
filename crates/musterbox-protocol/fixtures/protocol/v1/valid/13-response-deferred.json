@@ -1,0 +1,16 @@
+{
+  "metadata": {
+    "envelope": {
+      "protocol_version": { "major": 1, "minor": 0 },
+      "message_id": "resp-deferred-001",
+      "created_at": "2026-07-27T12:02:02.000Z"
+    },
+    "command_message_id": "cmd-compat-001"
+  },
+  "outcome": {
+    "type": "deferred",
+    "reference": "compat-check-ref-001",
+    "estimated_wait_ms": 5000,
+    "message": "evaluating compatibility with remote"
+  }
+}

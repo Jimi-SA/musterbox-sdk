@@ -1,0 +1,17 @@
+{
+  "metadata": {
+    "envelope": {
+      "protocol_version": { "major": 1, "minor": 0 },
+      "message_id": "cmd-session-open-001",
+      "correlation_id": "corr-001",
+      "session_id": "sess-001",
+      "game_id": "game-1",
+      "created_at": "2026-07-27T12:00:01.000Z"
+    },
+    "command_kind": "session-open-requested"
+  },
+  "command": {
+    "game_id": "game-1",
+    "player_id": "player-42"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "metadata": {
+    "envelope": {
+      "protocol_version": { "major": 1, "minor": 0 },
+      "message_id": "resp-accepted-001",
+      "created_at": "2026-07-27T12:02:00.000Z"
+    },
+    "command_message_id": "cmd-init-001",
+    "command_kind": "sdk-initialize-requested"
+  },
+  "outcome": {
+    "type": "accepted",
+    "sdk_version": "0.1.0",
+    "protocol_version": { "major": 1, "minor": 0 }
+  }
+}
