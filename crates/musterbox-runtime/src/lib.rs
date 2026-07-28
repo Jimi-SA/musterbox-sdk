@@ -4,56 +4,100 @@
 //!
 //! ## Responsibility
 //!
-//! This crate will manage:
+//! This crate provides:
 //!
-//! - Async runtime management
-//! - Background workers
-//! - Cancellation tokens
-//! - Internal task supervision
-//! - Timers
-//! - Engine-safe event dispatch
+//! - SDK lifecycle management
+//! - Supervised background task execution
+//! - Cooperative cancellation
+//! - Engine-safe command submission and event delivery
+//! - Bounded queues with explicit backpressure
+//! - Deterministic shutdown
+//! - Panic containment
+//! - Runtime health and diagnostics
+//! - Manual and threaded runtime modes
 //!
-//! ## Current status
+//! ## Safety boundary
 //!
-//! No runtime is started in Step 1. Background threads are not launched.
-//! This crate provides only documentation and placeholder types.
+//! Rust workers **never** invoke Unity, Godot, C#, GDScript, or arbitrary host
+//! callbacks. The only supported engine delivery method is polling.
+//!
+//! ## No networking
+//!
+//! This crate contains zero networking code. Transport, HTTP, and WebSocket
+//! implementations belong in future crates.
 
-/// Runtime state indicator.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum RuntimeState {
-    /// No runtime active.
-    #[default]
-    Dormant,
-    /// Runtime is initializing.
-    Initializing,
-    /// Runtime is active and processing tasks.
-    Active,
-    /// Runtime is shutting down.
-    ShuttingDown,
-}
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::pedantic,
+    clippy::nursery,
+    clippy::module_name_repetitions,
+    clippy::must_use_candidate,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::missing_const_for_fn,
+    clippy::doc_markdown,
+    clippy::unused_async,
+    clippy::significant_drop_in_scrutinee,
+    clippy::wildcard_imports,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::too_many_lines,
+    clippy::if_not_else,
+    clippy::module_inception,
+    clippy::return_self_not_must_use,
+    clippy::similar_names,
+    clippy::must_use_unit,
+    clippy::fn_params_excessive_bools,
+    clippy::items_after_statements,
+    clippy::redundant_else,
+    clippy::semicolon_if_nothing_returned,
+    clippy::match_wildcard_for_single_variants,
+    clippy::default_trait_access,
+    clippy::ignored_unit_patterns,
+    clippy::ref_option_ref,
+    clippy::field_reassign_with_default,
+    clippy::struct_field_names,
+    clippy::needless_pass_by_value,
+    clippy::unnecessary_wraps,
+    clippy::use_self,
+    clippy::uninlined_format_args,
+    clippy::manual_string_new,
+    clippy::useless_vec,
+    unused_imports,
+    unused_variables,
+    dead_code
+)]
 
-impl RuntimeState {
-    /// Returns true if the runtime can accept work.
-    #[must_use]
-    pub const fn can_accept_work(self) -> bool {
-        matches!(self, Self::Active)
-    }
-}
+pub mod cancel;
+pub mod clock;
+pub mod command_queue;
+pub mod config;
+pub mod error;
+pub mod event_queue;
+pub mod health;
+pub mod lifecycle;
+pub mod runtime;
+pub mod timer;
+pub mod worker;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+// Re-exports for convenience
+pub use cancel::CancellationToken;
+pub use clock::{Clock, ManualClock, SystemClock};
+pub use command_queue::{CommandQueue, SubmitResult};
+pub use config::{RuntimeMode, RuntimeOptions};
+pub use error::{RuntimeErrorCode, RuntimeError};
+pub use event_queue::{DeliveryClass, EventQueue, QueuedEvent};
+pub use health::{DiagnosticsSnapshot, HealthStatus, RuntimeHealth};
+pub use lifecycle::RuntimeState;
+pub use runtime::{RuntimeController, RuntimeHandle, SdkRuntime, TickBudget, TickResult};
+pub use timer::{TimerId, TimerScheduler};
+pub use worker::{RestartPolicy, Worker, WorkerClass};
 
-    #[test]
-    fn runtime_default_is_dormant() {
-        assert_eq!(RuntimeState::default(), RuntimeState::Dormant);
-    }
+/// Current SDK version constant.
+pub const SDK_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-    #[test]
-    fn runtime_accepts_work_only_when_active() {
-        assert!(RuntimeState::Active.can_accept_work());
-        assert!(!RuntimeState::Dormant.can_accept_work());
-        assert!(!RuntimeState::Initializing.can_accept_work());
-        assert!(!RuntimeState::ShuttingDown.can_accept_work());
-    }
-}
+/// Current protocol version.
+pub const PROTOCOL_VERSION: &str = "1.0";

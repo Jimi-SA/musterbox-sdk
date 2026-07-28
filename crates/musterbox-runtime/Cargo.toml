@@ -1,12 +1,16 @@
 [package]
 name = "musterbox-runtime"
-description = "MusterBox SDK runtime — async management, background workers, task supervision"
+description = "MusterBox SDK runtime — lifecycle, supervised execution, cancellation, engine-safe event delivery"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

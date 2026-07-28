@@ -20,6 +20,7 @@ clap.workspace = true
 musterbox-core = { path = "../musterbox-core" }
 musterbox-protocol = { path = "../musterbox-protocol" }
 musterbox-config = { path = "../musterbox-config" }
+musterbox-runtime = { path = "../musterbox-runtime" }
 serde_json.workspace = true
 
 [dev-dependencies]

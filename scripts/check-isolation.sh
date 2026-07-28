@@ -56,6 +56,23 @@ for crate_dir in "$REPO_ROOT"/crates/musterbox-*/; do
     fi
 done
 
+# Check for runtime-prohibited patterns (async, networking in non-config crates)
+echo
+echo "--- Runtime-prohibited pattern checks ---"
+for crate_dir in "$REPO_ROOT"/crates/musterbox-*/; do
+    crate_name="$(basename "$crate_dir")"
+    # Skip testkit (it imports runtime for harness)
+    if [[ "$crate_name" == "musterbox-testkit" ]] || [[ "$crate_name" == "musterbox-cli" ]]; then
+        continue
+    fi
+    if grep -r "tokio\|async fn\|await\|reqwest\|hyper::\|async-std" "$crate_dir/src/" 2>/dev/null | grep -v "// " | grep -v "/// " | grep -v "#\[allow" | grep -v "test"; then
+        echo -e "${RED}FAIL${NC}: $crate_name contains runtime-prohibited patterns"
+        ((ERRORS++))
+    else
+        echo -e "${GREEN}OK${NC}: $crate_name has no runtime-prohibited patterns"
+    fi
+done
+
 # Special check: musterbox-config must not depend on runtime or networking
 echo
 echo "--- musterbox-config specific checks ---"

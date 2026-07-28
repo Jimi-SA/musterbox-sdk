@@ -25,11 +25,17 @@
     clippy::print_stdout,
     clippy::exit,
     clippy::unwrap_used,
+    clippy::expect_used,
     clippy::redundant_closure_for_method_calls,
     clippy::redundant_pattern_matching,
     clippy::assigning_clones,
     clippy::stable_sort_primitive,
-    clippy::option_if_let_else
+    clippy::option_if_let_else,
+    clippy::module_name_repetitions,
+    clippy::must_use_candidate,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::doc_markdown
 )]
 
 use std::path::PathBuf;
@@ -63,6 +69,11 @@ enum Commands {
     Protocol {
         #[command(subcommand)]
         action: ProtocolAction,
+    },
+    /// Runtime system commands
+    Runtime {
+        #[command(subcommand)]
+        action: RuntimeAction,
     },
 }
 
@@ -133,6 +144,22 @@ enum ProtocolAction {
     },
 }
 
+#[derive(Subcommand)]
+enum RuntimeAction {
+    /// Display runtime system information
+    Inspect,
+    /// Run a quick smoke test of the runtime
+    Smoke,
+    /// Show runtime lifecycle state machine info
+    Lifecycle,
+    /// Run a bounded saturation test on event queue
+    SaturationTest {
+        /// Number of events to push
+        #[arg(short, long, default_value = "100")]
+        count: usize,
+    },
+}
+
 fn main() {
     let cli = Cli::parse();
 
@@ -157,6 +184,12 @@ fn main() {
                 local_versions,
                 remote_versions,
             } => cmd_protocol_negotiate(&local_versions, &remote_versions),
+        },
+        Commands::Runtime { action } => match action {
+            RuntimeAction::Inspect => cmd_runtime_inspect(),
+            RuntimeAction::Smoke => cmd_runtime_smoke(),
+            RuntimeAction::Lifecycle => cmd_runtime_lifecycle(),
+            RuntimeAction::SaturationTest { count } => cmd_runtime_saturation(count),
         },
     }
 }
@@ -704,3 +737,70 @@ fn cmd_protocol_negotiate(local_versions: &str, remote_versions: &str) {
         }
     }
 }
+
+
+// ── Runtime commands ──────────────────────────────────────────────
+
+fn cmd_runtime_inspect() {
+    println!("MusterBox Runtime — System Inspection");
+    println!();
+    println!("  Supported modes:    manual, threaded");
+    println!("  Worker classes:     Critical, Restartable, Optional");
+    println!("  Panic policy:       CancelAll, RestartWorkers, Propagate");
+    println!("  Diagnostic levels:  Off, Summary, Full");
+    println!("  Queue defaults:     commands=256, events=1024, timers=128");
+    println!("  Cancel token:       cooperative cancellation, shared");
+    println!("  Clock:              SystemClock (production), ManualClock (tests)");
+    println!("  Tick budget:        configurable max events per tick");
+}
+
+fn cmd_runtime_smoke() {
+    let runtime = musterbox_runtime::SdkRuntime::new(
+        musterbox_runtime::RuntimeOptions::manual(),
+    )
+    .expect("runtime creation failed");
+    let ctrl = runtime.controller();
+    ctrl.start().expect("start failed");
+    let handle = runtime.handle();
+    handle.submit_command("smoke.ping".into()).expect("submit failed");
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    ctrl.shutdown(true).expect("shutdown failed");
+    println!("Runtime smoke test PASSED.");
+}
+
+fn cmd_runtime_lifecycle() {
+    println!("MusterBox Runtime — Lifecycle State Machine");
+    println!();
+    println!("  States:");
+    println!("    Uninitialized  → Initializing  → Running");
+    println!("    Running        → Draining");
+    println!("    Draining       → Stopped");
+    println!("    Any            → Failed");
+    println!();
+    println!("  Manual mode:  start/stop controlled by caller");
+    println!("  Threaded mode: internal thread with tick loop");
+}
+
+fn cmd_runtime_saturation(count: usize) {
+    let runtime = musterbox_runtime::SdkRuntime::new(
+        musterbox_runtime::RuntimeOptions::manual(),
+    )
+    .expect("runtime creation failed");
+    let ctrl = runtime.controller();
+    ctrl.start().expect("start failed");
+    let handle = runtime.handle();
+    let mut submitted = 0usize;
+    let mut dropped = 0usize;
+    for i in 0..count {
+        match handle.submit_command(format!("saturation.cmd.{i}")) {
+            Ok(_) => submitted += 1,
+            Err(_) => dropped += 1,
+        }
+    }
+    ctrl.shutdown(true).expect("shutdown failed");
+    println!("Saturation test complete:");
+    println!("  Submitted: {submitted}");
+    println!("  Dropped:   {dropped}");
+    println!("  Total:     {count}");
+}
+
