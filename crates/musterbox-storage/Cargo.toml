@@ -1,6 +1,6 @@
 [package]
 name = "musterbox-storage"
-description = "MusterBox SDK storage — local event buffering, session persistence, storage traits"
+description = "MusterBox SDK storage — durable local event journal, crash recovery, bounded persistence"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,5 +8,26 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = ["sqlite"]
+sqlite = ["dep:rusqlite"]
+memory = []
+storage-test-hooks = []
+
 [lints]
 workspace = true
+
+[dependencies]
+musterbox-core = { path = "../musterbox-core" }
+musterbox-protocol = { path = "../musterbox-protocol" }
+musterbox-config = { path = "../musterbox-config" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+rusqlite = { version = "0.31", features = ["bundled"], optional = true }
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile = "3"

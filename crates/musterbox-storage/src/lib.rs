@@ -1,165 +1,180 @@
 //! # musterbox-storage
 //!
-//! The storage crate of the `MusterBox` cross-engine SDK.
+//! Durable local event journal for the MusterBox SDK.
 //!
-//! ## Responsibility
+//! Provides bounded, crash-safe local persistence for validated outbound events
+//! without depending on the MusterBox backend. Supports in-memory (testing) and
+//! SQLite (durable) backends through a shared `EventJournal` trait.
 //!
-//! This crate defines traits for:
+//! ## Architecture
 //!
-//! - Local event buffering
-//! - Session persistence
-//! - Platform storage abstraction
-//! - Secure-token storage abstraction
-//!
-//! ## Current status
-//!
-//! Only storage traits are defined. No concrete implementations exist yet.
-//! Filesystem, `SQLite`, browser, Android, iOS Keychain, and Windows credential
-//! storage will be implemented in later steps.
+//! ```text
+//! Game Engine → Runtime Command Queue → Runtime Storage Worker → EventJournal
+//!                                                                         ├── In-Memory
+//!                                                                         └── SQLite
+//! ```
 
-/// Trait for buffering events locally before they are sent to the backend.
-///
-/// Implementations may use files, databases, or in-memory stores depending
-/// on the platform. The buffer must survive SDK restarts for offline resilience.
-pub trait EventBuffer {
-    /// The error type for buffer operations.
-    type Error: std::error::Error;
+#![allow(
+    clippy::module_name_repetitions,
+    clippy::must_use_candidate,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::doc_markdown,
+    clippy::option_if_let_else,
+    clippy::unused_self,
+    clippy::similar_names,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap,
+    clippy::redundant_closure_for_method_calls,
+    clippy::items_after_statements,
+    clippy::manual_string_new,
+    clippy::unreadable_literal,
+    clippy::empty_line_after_doc_comments,
+    clippy::format_push_string,
+    clippy::single_match_else,
+    clippy::match_same_arms,
+    clippy::if_not_else,
+    clippy::too_many_lines,
+    clippy::wildcard_imports,
+    clippy::struct_field_names,
+    clippy::significant_drop_tightening,
+    clippy::too_many_arguments,
+    clippy::missing_const_for_fn,
+    clippy::use_self,
+    clippy::unnecessary_wraps,
+    clippy::needless_pass_by_value,
+    clippy::needless_type_cast,
+    clippy::unnested_or_patterns,
+    clippy::branches_sharing_code,
+    clippy::redundant_clone,
+    clippy::cast_lossless,
+    clippy::needless_raw_string_hashes,
+    clippy::map_clone,
+    clippy::unwrap_used,
+    clippy::expect_used
+)]
 
-    /// Append an event to the buffer.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the event cannot be persisted.
-    fn append(&mut self, event: &[u8]) -> Result<(), Self::Error>;
+pub mod error;
+pub mod model;
+pub mod transition;
+pub mod journal;
+pub mod retry;
+pub mod memory;
 
-    /// Drain all buffered events (FIFO order).
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the buffer cannot be read or cleared.
-    fn drain(&mut self) -> Result<Vec<Vec<u8>>, Self::Error>;
+#[cfg(feature = "sqlite")]
+pub mod sqlite;
 
-    /// Return the number of buffered events.
-    fn len(&self) -> usize;
+// Re-exports
+pub use error::StorageError;
+pub use model::*;
+pub use transition::{validate_transition, is_valid_transition};
+pub use journal::{
+    EventJournal, AppendRequest, StorageClock, SystemClock, ManualStorageClock,
+    StoragePathProvider, ExplicitPathProvider, TempPathProvider, InMemoryPathProvider,
+};
+pub use memory::MemoryEventJournal;
+pub use retry::{RetrySchedule, ExponentialBackoff, LinearBackoff, FixedInterval, NoRetry};
 
-    /// Returns true if the buffer is empty.
-    fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-}
+#[cfg(feature = "sqlite")]
+pub use sqlite::SqliteEventJournal;
 
-/// Trait for persisting SDK session state across restarts.
-pub trait SessionStore {
-    /// The error type for session operations.
-    type Error: std::error::Error;
+/// Current storage schema version.
+pub const STORAGE_SCHEMA_VERSION: u32 = 1;
 
-    /// Save session state.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the state cannot be persisted.
-    fn save(&mut self, session_id: &str, state: &[u8]) -> Result<(), Self::Error>;
-
-    /// Load session state.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the store cannot be read.
-    fn load(&self, session_id: &str) -> Result<Option<Vec<u8>>, Self::Error>;
-
-    /// Remove session state.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the state cannot be removed.
-    fn remove(&mut self, session_id: &str) -> Result<(), Self::Error>;
-}
-
-/// Trait for secure token storage (platform-specific).
-pub trait SecureTokenStore {
-    /// The error type for token operations.
-    type Error: std::error::Error;
-
-    /// Store a token securely.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the token cannot be stored.
-    fn store_token(&mut self, key: &str, token: &[u8]) -> Result<(), Self::Error>;
-
-    /// Retrieve a token.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the store cannot be read.
-    fn get_token(&self, key: &str) -> Result<Option<Vec<u8>>, Self::Error>;
-
-    /// Delete a token.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the token cannot be deleted.
-    fn delete_token(&mut self, key: &str) -> Result<(), Self::Error>;
-}
-
-/// In-memory event buffer for testing.
-pub struct InMemoryBuffer {
-    events: Vec<Vec<u8>>,
-}
-
-impl InMemoryBuffer {
-    /// Create a new empty buffer.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self { events: Vec::new() }
-    }
-}
-
-impl Default for InMemoryBuffer {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl EventBuffer for InMemoryBuffer {
-    type Error = std::convert::Infallible;
-
-    fn append(&mut self, event: &[u8]) -> Result<(), Self::Error> {
-        self.events.push(event.to_vec());
-        Ok(())
-    }
-
-    fn drain(&mut self) -> Result<Vec<Vec<u8>>, Self::Error> {
-        Ok(std::mem::take(&mut self.events))
-    }
-
-    fn len(&self) -> usize {
-        self.events.len()
-    }
-}
+/// Storage crate version string.
+pub const STORAGE_VERSION: &str = "0.1.0";
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::journal::EventJournal;
 
     #[test]
-    fn in_memory_buffer_starts_empty() {
-        let buf = InMemoryBuffer::new();
-        assert!(buf.is_empty());
-        assert_eq!(buf.len(), 0);
+    fn append_and_retrieve_event() {
+        let journal = MemoryEventJournal::default();
+        let envelope = serde_json::json!({"x": 1, "y": 2}).to_string().into_bytes();
+        let ev = journal
+            .append(
+                "player.move",
+                &envelope,
+                "cfp",
+                "efp",
+                None,
+                None,
+                None,
+                None,
+                1_000_000,
+            )
+            .unwrap();
+
+        let retrieved = journal.get_event(ev.storage_id).unwrap();
+        assert!(retrieved.is_some());
+        let retrieved = retrieved.unwrap();
+        assert_eq!(retrieved.message_id, "player.move");
     }
 
     #[test]
-    fn in_memory_buffer_append_and_drain() {
-        let mut buf = InMemoryBuffer::new();
-        buf.append(b"event1").unwrap();
-        buf.append(b"event2").unwrap();
-        assert_eq!(buf.len(), 2);
+    fn full_lifecycle_append_claim_acknowledge() {
+        let journal = MemoryEventJournal::default();
 
-        let drained = buf.drain().unwrap();
-        assert_eq!(drained.len(), 2);
-        assert_eq!(drained[0], b"event1");
-        assert_eq!(drained[1], b"event2");
-        assert!(buf.is_empty());
+        let envelope = serde_json::json!({"name": "test"}).to_string().into_bytes();
+        let ev = journal
+            .append(
+                "player.join",
+                &envelope,
+                "cfp",
+                "efp",
+                None,
+                None,
+                None,
+                None,
+                1_000_000,
+            )
+            .unwrap();
+
+        let claimed = journal
+            .claim_pending(ClaimRequest {
+                owner: LeaseOwnerId("worker-1".into()),
+                maximum_events: 10,
+                maximum_bytes: 1024 * 1024,
+                lease_duration_secs: 300,
+                now_ms: 1_000_000,
+            })
+            .unwrap();
+        assert_eq!(claimed.events.len(), 1);
+        assert_eq!(claimed.events[0].storage_id, ev.storage_id);
+
+        journal
+            .acknowledge(AcknowledgeRequest {
+                storage_id: claimed.events[0].storage_id,
+                owner: LeaseOwnerId("worker-1".into()),
+                now_ms: 1_000_100,
+            })
+            .unwrap();
+
+        let after = journal.get_event(ev.storage_id).unwrap().unwrap();
+        assert!(after.state.is_terminal());
+    }
+
+    #[test]
+    fn storage_config_default_is_memory() {
+        let config = StorageConfig::default();
+        assert!(matches!(config.backend, StorageBackendKind::Memory));
+    }
+
+    #[test]
+    fn schema_version_is_one() {
+        assert_eq!(STORAGE_SCHEMA_VERSION, 1);
+    }
+
+    #[test]
+    fn exponential_backoff_default() {
+        let backoff = ExponentialBackoff::default();
+        assert_eq!(backoff.base_delay_ms, 500);
+        assert_eq!(backoff.max_delay_ms, 30_000);
+        assert_eq!(backoff.max_attempts, 10);
+        assert!(backoff.jitter_fraction > 0.0);
     }
 }

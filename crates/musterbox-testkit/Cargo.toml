@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dependencies]
 musterbox-runtime = { path = "../musterbox-runtime" }
+musterbox-storage = { path = "../musterbox-storage" }
 
 [lints]
 workspace = true
