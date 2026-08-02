@@ -2,25 +2,44 @@
 
 **Bridge, not intelligence.**
 
-MusterBox SDK is a cross-engine SDK that connects games to the MusterBox platform. It is currently being developed as an independent Rust workspace, disconnected from the production backend by design.
+MusterBox SDK is a cross-engine game SDK that connects games to the MusterBox
+platform — identity, telemetry, real-time wallet streams, and secure MPC-backed
+purchases. The SDK is a **bridge**: it relays requests, renders native UI, and
+surfaces backend results. The MusterBox backend stays authoritative for all
+gameplay, financial, and identity truth.
+
+The core is an engine-agnostic Rust workspace with a stable C ABI, plus thin
+adapters for each game engine. It is developed independently and exercised
+against an isolated staging backend — **disconnected from the production
+backend by design**.
+
+## About
+
+- **Engine-agnostic core** — one Rust workspace (`crates/`) with a stable C
+  ABI (`musterbox-ffi`) that any host can bind to.
+- **Native adapter ownership** — engine adapters are thin bridges; business
+  logic lives in the core. The Godot adapter's native `SecurePinModal` owns the
+  whole secure purchase lifecycle so the game never sees a PIN, session token,
+  or transaction internal.
+- **Backend authority** — every local result is provisional until the backend
+  accepts it. Purchases complete only when the backend says so (MPC signing).
+- **No secrets on the client** — the SDK never sees, holds, or signs a wallet
+  private key (see ADR-078, ADR-080).
+- **Headless-testable** — native smoke tests and full E2E drivers run the real
+  flow (env pre-flight, one-time PIN session, server-side verify, lockout)
+  against an isolated stack.
 
 ## Status
 
 | Component | Status |
 |---|---|
-| Rust workspace | Compiling |
-| Backend integration | `DISCONNECTED_BY_DESIGN` |
-| Unity adapter | `NOT_IMPLEMENTED` |
-| Godot adapter | `NOT_IMPLEMENTED` |
-| Current step | 1 of 20 |
-
-## Principles
-
-- The SDK is a **bridge**, not the authority
-- The backend is authoritative for all gameplay, financial, and identity truth
-- All local results are provisional until backend acceptance
-- Engine adapters are thin wrappers, not duplicated business logic
-- `unsafe` code is isolated to the FFI crate only
+| Rust core (`crates/`) | Compiling, tested, clippy-clean |
+| C ABI / FFI | Implemented (`musterbox-ffi`) |
+| Godot adapter | Implemented — native extension (auth, events, wallet stream, secure purchase modal) |
+| Unity adapter | Skeleton — C# wrapper planned |
+| CLI (`musterbox-cli`) | Implemented (init, build, package, doctor, fixtures, testkit) |
+| Backend integration | Connected to staging backend; disconnected from production by design |
+| Secure purchase lifecycle | Implemented (see ADR-080) |
 
 ## Workspace Structure
 
@@ -32,59 +51,178 @@ crates/
   musterbox-client      High-level SDK coordination
   musterbox-storage     Local buffering, session persistence
   musterbox-ffi         Stable C ABI, opaque handles
+  musterbox-config      Configuration, validation, fingerprinting
   musterbox-testkit     Mock transport, deterministic helpers
   musterbox-cli         Command-line interface
 adapters/
-  unity/                Unity adapter (placeholder)
-  godot/                Godot adapter (placeholder)
-docs/                   Architecture and ADRs
+  godot/                Godot 4 adapter (native GDExtension + addon)
+  unity/                Unity adapter (skeleton)
+docs/                   Architecture, ADRs, integration guides
+reports/                Empirical verification + boundary reports
 ```
 
 ## Prerequisites
 
-Install Rust via [rustup](https://rustup.rs/):
+- Rust via [rustup](https://rustup.rs/)
+- For the Godot adapter: Godot Engine 4.2 or later
+- Platform support: macOS, Windows, Linux, Android, iOS
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-## Quick Start
+## Installation
+
+### Rust crate
+
+```toml
+[dependencies]
+musterbox-sdk = "1.0"
+```
+
+### Command-line interface
 
 ```bash
-# Verify workspace
+cargo install --path crates/musterbox-cli
+# or from a release
+cargo install musterbox-cli
+
+musterbox version
+musterbox init --engine godot
+musterbox build --target all --release
+```
+
+### Godot 4
+
+1. **Build the native extension** (from the workspace root):
+
+   ```bash
+   cargo build --release -p musterbox-godot
+   ```
+
+   Produces `target/release/libmusterbox_godot.dylib` (or `.so` / `.dll`).
+
+2. **Copy the addon** into your project:
+
+   ```bash
+   cp -R adapters/godot/addons/musterbox/ <your-project>/addons/musterbox/
+   ```
+
+3. **Place the compiled library** at `res://addons/musterbox/bin/` using the
+   platform names declared in `musterbox.gdextension`, e.g. on macOS:
+
+   ```bash
+   mkdir -p <your-project>/addons/musterbox/bin
+   cp target/release/libmusterbox_godot.dylib \
+      <your-project>/addons/musterbox/bin/libmusterbox_godot.macos.release.dylib
+   ```
+
+   Adjust `musterbox.gdextension` if you keep libraries elsewhere.
+
+4. **Enable the plugin** — Project → Project Settings → Plugins → enable
+   **MusterBox SDK**.
+
+5. **Restart the project**. The `MusterBox` autoload singleton is now
+   available.
+
+> **macOS:** if the library fails to load, remove the quarantine attribute:
+> `xattr -dr com.apple.quarantine libmusterbox_godot.dylib`. For distribution,
+> ad-hoc sign the library: `codesign --force --sign - <lib>`.
+
+### Unity
+
+The Unity adapter currently ships as a skeleton. When released it installs via
+Unity Package Manager (tarball generated by `musterbox package unity`) and
+wraps the same C ABI:
+
+```bash
+musterbox init --engine unity
+musterbox build --target all --release
+musterbox package unity --output ./dist/musterbox-unity-1.0.0.tgz
+```
+
+## Usage
+
+### Godot
+
+```gdscript
+# Autoload: MusterBox (Node)
+MusterBox.initialize("res://musterbox.json")
+MusterBox.authenticate(game_id, {"player_id": player_id, "username": username})
+
+# Telemetry
+var event_id := MusterBox.submit_event("game.score", '{"score": 100}'.to_utf8_buffer())
+var events: Array = MusterBox.poll_events()          # drain backend events each frame
+
+# Real-time wallet balance stream
+MusterBox.start_wallet_stream(access_token)
+MusterBox.wallet_balance_updated.connect(func(_t): print("balance changed"))
+
+# Secure MPC-backed purchase — the native modal owns the whole flow.
+# Returns one final result: {ok, status, data, error, message}
+var resp: Dictionary = await MusterBox.request_secure_purchase(
+    "gem_pack", 4.99, destination_address, purchase_id, {
+        "base_url": api_base_url,
+        "access_token": access_token,
+        "amount_label": "Amount (USD)",
+        "item_name": "Gem Pack",
+        "item_desc": "Gems credited to your balance.",
+    })
+if resp.get("ok"):
+    print("purchase completed: ", resp.data.transaction)
+else:
+    print("purchase failed: ", resp.error, " / ", resp.message)
+
+# Lifecycle
+MusterBox.shutdown()
+```
+
+Key signals: `event_received`, `session_changed`, `wallet_balance_updated`,
+`sdk_error`. See `adapters/godot/docs/QUICKSTART.md` and
+`docs/integration/PURCHASE_FLOW_GUIDE.md` for details.
+
+### Rust
+
+```rust
+use musterbox_sdk::{MusterBoxSdk, UnvalidatedConfig, ValidationMode};
+use musterbox_config::MusterBoxConfig;
+
+let raw: MusterBoxConfig = toml::from_str(&config_toml)?;
+let validated = UnvalidatedConfig::new(raw).validate(ValidationMode::Standard)?;
+let sdk = MusterBoxSdk::initialize(validated)?;
+sdk.start()?;
+sdk.submit_event("game.session_start", b"{...}")?;
+sdk.shutdown(musterbox_sdk::ShutdownMode::Graceful)?;
+```
+
+### C / C++
+
+Link against `libmusterbox_sdk` and include the generated header — the ABI is
+stable and engine-agnostic (see `docs/integration/C_API_REFERENCE.md` and the
+FFI crate contract tests).
+
+## Architecture Decisions
+
+Key decisions are recorded as ADRs in `docs/decisions/`:
+
+- **ADR-077** — SDK as Facilitator, Backend as Authority
+- **ADR-078** — MPC-Only Wallet Mandate
+- **ADR-080** — Native-Owned Secure Purchase Lifecycle
+- **ADR-081** — SDK Architecture Boundaries
+
+## Verification
+
+```bash
 cargo fmt --all -- --check
 cargo check --workspace --all-targets
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 cargo doc --workspace --no-deps
 
-# Run CLI
-cargo run -p musterbox-cli -- version
-cargo run -p musterbox-cli -- workspace-info
-
-# Run isolation check
-bash scripts/check-isolation.sh
-
-# Full verification
-bash scripts/verify-workspace.sh
+bash scripts/check-isolation.sh    # boundary checks
+bash scripts/verify-workspace.sh   # full verification gate
+bash scripts/check-secrets.sh      # secret hygiene
 ```
-
-## What Is NOT Implemented Yet
-
-This is intentional. Step 1 establishes the foundation:
-
-- No networking or HTTP clients
-- No WebSocket connections
-- No authentication logic
-- No Unity bindings
-- No Godot bindings
-- No gameplay event submission
-- No wallet operations
-- No tournament logic
-- No backend connection
-- No production URLs
-
-These will be implemented in subsequent steps through explicit architecture decisions.
 
 ## License
 

@@ -12,7 +12,7 @@ If you discover a security vulnerability, please report it responsibly:
 
 1. **Do not** open a public GitHub issue for security vulnerabilities
 2. **Do not** include secrets, credentials, or private keys in reports
-3. Email: [SECURITY_CONTACT_PLACEHOLDER@example.com]
+3. Email: debug@musterbox.org
 4. Include: Description, reproduction steps, impact assessment
 
 ## SDK Security Principles
