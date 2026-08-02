@@ -1,0 +1,9 @@
+{"detail":"fingerprint=sha256:54ecb68fc3508b9c76c18f8cfe4c1d45143e877d59cf941cf203d37c7a84394b lifecycle=Uninitialized","milestone":"m1_init","result":"PASS","ts_ms":1785517569465}
+{"detail":"authenticate + session status verified; pre-start auth rejected","milestone":"m2_auth","result":"PASS","ts_ms":1785517569465}
+{"detail":"100 unique events, 100 delivered after drain","milestone":"m3_submit_100","result":"PASS","ts_ms":1785517569466}
+{"detail":"manual(workers=0, mode=Manual) threaded(workers=2) processed_by_thread=true","milestone":"m4_runtime_modes","result":"PASS","ts_ms":1785517569503}
+{"detail":"should_refresh=true refresh_completed=true revoked=true cleared=true","milestone":"m5_token_lifecycle","result":"PASS","ts_ms":1785517569503}
+{"detail":"accepted=4 rejected=36 queue_depth=4 capacity=3","milestone":"m6_backpressure","result":"PASS","ts_ms":1785517569503}
+{"detail":"transitions=5 outbound_acked=2 resume_next=3 heartbeat_timeout=true","milestone":"m7_resume","result":"PASS","ts_ms":1785517569503}
+{"detail":"before=100 after_reopen=100 intact_message_ids=100/100","milestone":"m8_crash_recovery","result":"PASS","ts_ms":1785517569587}
+{"detail":"graceful=ok immediate=ok lifecycle_after=Stopped","milestone":"m9_shutdown","result":"PASS","ts_ms":1785517569587}

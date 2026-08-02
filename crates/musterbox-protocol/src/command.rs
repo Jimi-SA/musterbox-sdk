@@ -1,7 +1,7 @@
 //! Command envelope and command kinds.
 
-use std::fmt;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 use crate::id::*;
 use crate::metadata::EnvelopeMetadata;

@@ -4,11 +4,30 @@
 //!
 //! - `musterbox version` — Display SDK version information.
 //! - `musterbox workspace-info` — Display workspace crate inventory and status.
+//! - `musterbox init` — Interactive project initialization.
+//! - `musterbox login` — Mock authentication (no real backend).
+//! - `musterbox logout` — Clear local session.
+//! - `musterbox configure` — Interactive configuration editing.
+//! - `musterbox configure set <key=value>` — Non-interactive config updates.
+//! - `musterbox validate` — Validate configuration (with --strict and --json).
+//! - `musterbox doctor` — Environment diagnostics.
 //! - `musterbox config validate` — Validate a configuration file.
 //! - `musterbox config inspect` — Display redacted configuration contents.
-//! - `musterbox config generate` — Generate a default configuration file.
+//! - `musterbox config generate` — Generate a default configuration file (with `--json`).
 //! - `musterbox config schema` — Output the JSON Schema for configuration.
-//! - `musterbox protocol version` — Display current protocol version.
+//! - `musterbox build` — Build native libraries for all targets.
+//! - `musterbox package unity` — Create Unity SDK package.
+//! - `musterbox package godot` — Godot adapter packaging.
+//! - `musterbox testkit run-contracts` — Run contract test suites.
+//! - `musterbox testkit start-headless` — Start headless test server.
+//! - `musterbox testkit generate-fixtures` — Generate test fixture files.
+//! - `musterbox testkit failure-sim` — Run failure simulations.
+//! - `musterbox diagnostics generate` — Generate a diagnostic bundle.
+//! - `musterbox diagnostics health --json` — Run health checks (JSON output).
+//! - `musterbox doctor --verbose` — Verbose environment diagnostics.
+//! - `musterbox security audit` — Run security audit checks.
+//! - `musterbox security sbom` — Generate a Software Bill of Materials.
+//! - `musterbox protocol version` — Display current protocol version (with `--json`).
 //! - `musterbox protocol registry` — List registered message kinds.
 //! - `musterbox protocol validate` — Validate a JSON message file.
 //! - `musterbox protocol inspect` — Inspect a JSON protocol message.
@@ -16,6 +35,9 @@
 //! - `musterbox protocol fingerprint` — Compute SHA-256 fingerprint.
 //! - `musterbox protocol schema` — Output the JSON Schema for protocol.
 //! - `musterbox protocol negotiate` — Simulate compatibility negotiation.
+//! - `musterbox certify` — Run the production certification suite.
+//! - `musterbox certify --suite smoke` — Run the fast smoke subset.
+//! - `musterbox certify --category events` — Run one certification category.
 //!
 //! ## Design
 //!
@@ -24,13 +46,40 @@
 #![allow(
     clippy::print_stdout,
     clippy::exit,
+    clippy::expect_used,
     clippy::unwrap_used,
     clippy::redundant_closure_for_method_calls,
     clippy::redundant_pattern_matching,
+    clippy::uninlined_format_args,
+    clippy::doc_markdown,
     clippy::assigning_clones,
     clippy::stable_sort_primitive,
-    clippy::option_if_let_else
+    clippy::option_if_let_else,
+    clippy::too_many_lines,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::items_after_statements,
+    clippy::match_same_arms,
+    clippy::similar_names,
+    clippy::if_same_then_else,
+    clippy::map_unwrap_or,
+    clippy::let_unit_value,
+    clippy::unnecessary_wraps
 )]
+
+mod build_commands;
+mod certification_commands;
+mod diagnostics_commands;
+mod doctor_commands;
+mod init_commands;
+mod pipeline_commands;
+mod sdk_commands;
+mod security_commands;
+mod session_commands;
+mod testkit_commands;
+mod transport_commands;
+mod websocket_commands;
 
 use std::path::PathBuf;
 
@@ -59,10 +108,99 @@ enum Commands {
         #[command(subcommand)]
         action: ConfigAction,
     },
+    /// Transport commands
+    Transport {
+        #[command(subcommand)]
+        action: transport_commands::TransportAction,
+    },
     /// Protocol management commands
     Protocol {
         #[command(subcommand)]
         action: ProtocolAction,
+    },
+    /// Session security commands
+    Session {
+        #[command(subcommand)]
+        action: session_commands::SessionAction,
+    },
+    /// WebSocket event plane commands
+    WebSocket {
+        #[command(subcommand)]
+        action: websocket_commands::WebSocketAction,
+    },
+    /// Outbound pipeline commands
+    Pipeline {
+        #[command(subcommand)]
+        action: pipeline_commands::PipelineAction,
+    },
+    /// SDK introspection commands
+    Sdk {
+        #[command(subcommand)]
+        action: sdk_commands::SdkAction,
+    },
+    /// Interactive project initialization
+    Init {
+        #[command(flatten)]
+        args: init_commands::InitArgs,
+    },
+    /// Mock authentication (no real backend)
+    Login {
+        #[command(flatten)]
+        args: init_commands::LoginArgs,
+    },
+    /// Logout and clear local session
+    Logout,
+    /// Configuration management
+    Configure {
+        #[command(subcommand)]
+        action: init_commands::InitAction,
+    },
+    /// Validate configuration file
+    Validate {
+        /// Path to configuration file (default: musterbox.toml)
+        #[arg(short, long, default_value = "musterbox.toml")]
+        file: std::path::PathBuf,
+        /// Strict mode for CI/CD
+        #[arg(long)]
+        strict: bool,
+        /// JSON output for programmatic use
+        #[arg(long)]
+        json: bool,
+    },
+    /// Environment diagnostics
+    Doctor {
+        #[command(flatten)]
+        args: doctor_commands::DoctorArgs,
+    },
+    /// Build native libraries
+    Build {
+        #[command(flatten)]
+        args: build_commands::BuildArgs,
+    },
+    /// Package management commands
+    Package {
+        #[command(subcommand)]
+        action: build_commands::BuildAction,
+    },
+    /// Testkit operations
+    Testkit {
+        #[command(subcommand)]
+        action: testkit_commands::TestkitAction,
+    },
+    /// Diagnostics commands
+    Diagnostics {
+        #[command(subcommand)]
+        action: diagnostics_commands::DiagnosticsAction,
+    },
+    /// Security commands
+    Security {
+        #[command(subcommand)]
+        action: security_commands::SecurityAction,
+    },
+    /// Run the production certification suite
+    Certify {
+        #[command(flatten)]
+        args: certification_commands::CertifyArgs,
     },
 }
 
@@ -85,6 +223,9 @@ enum ConfigAction {
         /// Schema version to use
         #[arg(short, long, default_value = "1")]
         schema_version: u32,
+        /// JSON output for programmatic use
+        #[arg(long)]
+        json: bool,
     },
     /// Output the JSON Schema for configuration
     Schema,
@@ -93,7 +234,11 @@ enum ConfigAction {
 #[derive(Subcommand)]
 enum ProtocolAction {
     /// Display current protocol version
-    Version,
+    Version {
+        /// JSON output for programmatic use
+        #[arg(long)]
+        json: bool,
+    },
     /// List registered message kinds
     Registry,
     /// Validate a JSON protocol message file
@@ -142,11 +287,28 @@ fn main() {
         Commands::Config { action } => match action {
             ConfigAction::Validate { file } => cmd_config_validate(&file),
             ConfigAction::Inspect { file } => cmd_config_inspect(&file),
-            ConfigAction::Generate { schema_version } => cmd_config_generate(schema_version),
+            ConfigAction::Generate {
+                schema_version,
+                json,
+            } => {
+                cmd_config_generate(schema_version, json);
+            }
             ConfigAction::Schema => cmd_config_schema(),
         },
+        Commands::Transport { action } => match action {
+            transport_commands::TransportAction::Ping {
+                url,
+                count,
+                timeout,
+            } => {
+                transport_commands::cmd_transport_ping(&url, count, timeout);
+            }
+            transport_commands::TransportAction::Diagnose { config } => {
+                transport_commands::cmd_transport_diagnose(&config);
+            }
+        },
         Commands::Protocol { action } => match action {
-            ProtocolAction::Version => cmd_protocol_version(),
+            ProtocolAction::Version { json } => cmd_protocol_version(json),
             ProtocolAction::Registry => cmd_protocol_registry(),
             ProtocolAction::Validate { file } => cmd_protocol_validate(&file),
             ProtocolAction::Inspect { file } => cmd_protocol_inspect(&file),
@@ -158,6 +320,200 @@ fn main() {
                 remote_versions,
             } => cmd_protocol_negotiate(&local_versions, &remote_versions),
         },
+        Commands::Session { action } => match action {
+            session_commands::SessionAction::Authenticate(a) => {
+                session_commands::cmd_session_authenticate(&a);
+            }
+            session_commands::SessionAction::Status(a) => {
+                session_commands::cmd_session_status(&a);
+            }
+            session_commands::SessionAction::Logout(a) => {
+                session_commands::cmd_session_logout(&a);
+            }
+        },
+        Commands::WebSocket { action } => match action {
+            websocket_commands::WebSocketAction::Diagnose(a) => {
+                websocket_commands::cmd_websocket_diagnose(&a);
+            }
+            websocket_commands::WebSocketAction::ResumeSimulate(a) => {
+                websocket_commands::cmd_websocket_resume_simulate(&a);
+            }
+        },
+        Commands::Pipeline { action } => match action {
+            pipeline_commands::PipelineAction::Status(a) => {
+                pipeline_commands::cmd_pipeline_status(&a);
+            }
+            pipeline_commands::PipelineAction::Drain(a) => {
+                pipeline_commands::cmd_pipeline_drain(&a);
+            }
+        },
+        Commands::Sdk { action } => match action {
+            sdk_commands::SdkAction::Version => {
+                sdk_commands::cmd_sdk_version();
+            }
+            sdk_commands::SdkAction::AbiVersion => {
+                sdk_commands::cmd_sdk_abi_version();
+            }
+            sdk_commands::SdkAction::SmokeTest(a) => {
+                sdk_commands::cmd_sdk_smoke_test(&a);
+            }
+        },
+        Commands::Init { args } => {
+            init_commands::cmd_init(&args);
+        }
+        Commands::Login { args } => {
+            init_commands::cmd_login(&args);
+        }
+        Commands::Logout => {
+            init_commands::cmd_logout();
+        }
+        Commands::Configure { action } => match action {
+            init_commands::InitAction::Init(a) => {
+                init_commands::cmd_init(&a);
+            }
+            init_commands::InitAction::Login(a) => {
+                init_commands::cmd_login(&a);
+            }
+            init_commands::InitAction::Logout => {
+                init_commands::cmd_logout();
+            }
+            init_commands::InitAction::Configure(a) => {
+                init_commands::cmd_configure(&a);
+            }
+            init_commands::InitAction::Set { pairs } => {
+                init_commands::cmd_set(&pairs);
+            }
+        },
+        Commands::Validate { file, strict, json } => cmd_validate(&file, strict, json),
+        Commands::Doctor { args } => {
+            doctor_commands::cmd_doctor(&args);
+        }
+        Commands::Build { args } => {
+            build_commands::cmd_build(&args);
+        }
+        Commands::Package { action } => match action {
+            build_commands::BuildAction::Build(a) => {
+                build_commands::cmd_build(&a);
+            }
+            build_commands::BuildAction::Unity(a) => {
+                build_commands::cmd_package_unity(&a);
+            }
+            build_commands::BuildAction::Godot => {
+                build_commands::cmd_package_godot();
+            }
+        },
+        Commands::Testkit { action } => match action {
+            testkit_commands::TestkitAction::RunContracts(a) => {
+                testkit_commands::cmd_run_contracts(&a);
+            }
+            testkit_commands::TestkitAction::StartHeadless(a) => {
+                testkit_commands::cmd_start_headless(&a);
+            }
+            testkit_commands::TestkitAction::GenerateFixtures(a) => {
+                testkit_commands::cmd_generate_fixtures(&a);
+            }
+            testkit_commands::TestkitAction::RunFailureSimulation(a) => {
+                testkit_commands::cmd_failure_simulation(&a);
+            }
+        },
+        Commands::Diagnostics { action } => match action {
+            diagnostics_commands::DiagnosticsAction::Generate(a) => {
+                diagnostics_commands::cmd_diagnostics_generate(&a);
+            }
+            diagnostics_commands::DiagnosticsAction::Health(a) => {
+                diagnostics_commands::cmd_diagnostics_health(&a);
+            }
+        },
+        Commands::Security { action } => match action {
+            security_commands::SecurityAction::Audit(a) => {
+                security_commands::cmd_security_audit(&a);
+            }
+            security_commands::SecurityAction::Sbom(a) => {
+                security_commands::cmd_security_sbom(&a);
+            }
+        },
+        Commands::Certify { args } => {
+            certification_commands::cmd_certify(&args);
+        }
+    }
+}
+
+fn cmd_validate(file: &std::path::Path, strict: bool, json_output: bool) {
+    if !file.exists() {
+        if json_output {
+            let result = serde_json::json!({
+                "valid": false,
+                "errors": [{"message": "Configuration file not found", "code": "FILE_NOT_FOUND"}],
+                "warnings": []
+            });
+            println!("{}", serde_json::to_string_pretty(&result).unwrap());
+        } else {
+            println!("Error: Configuration file not found: {}", file.display());
+        }
+        std::process::exit(1);
+    }
+
+    match musterbox_config::parse::load_from_path(file) {
+        Ok(config) => {
+            let mode = if strict {
+                musterbox_config::ValidationMode::Strict
+            } else {
+                musterbox_config::ValidationMode::default()
+            };
+            let result = config.validate(mode);
+
+            if json_output {
+                let errors_set: Vec<String> =
+                    result.errors().iter().map(|e| e.to_string()).collect();
+                let json_result = serde_json::json!({
+                    "valid": !result.has_errors(),
+                    "errors": errors_set.iter().map(|e| serde_json::json!({"message": e})).collect::<Vec<_>>(),
+                    "warnings": result.warnings().iter().map(|w| serde_json::json!({"message": w.to_string()})).collect::<Vec<_>>(),
+                    "file": file.to_string_lossy()
+                });
+                println!("{}", serde_json::to_string_pretty(&json_result).unwrap());
+                if result.has_errors() {
+                    std::process::exit(1);
+                }
+                return;
+            }
+
+            println!("Configuration validation:");
+            println!("  Schema version: {}", config.schema_version);
+            println!("  Game ID:        {}", config.game.game_id);
+            println!("  Environment:    {}", config.game.environment);
+
+            if result.has_errors() {
+                println!("  All fields:     INVALID");
+                println!();
+                for diag in &result.diagnostics {
+                    println!("  {diag}");
+                }
+                std::process::exit(1);
+            } else if result.has_warnings() {
+                println!("  All fields:     VALID (with warnings)");
+                println!();
+                for diag in &result.diagnostics {
+                    println!("  {diag}");
+                }
+            } else {
+                println!("  All fields:     VALID");
+                println!("  No security warnings");
+            }
+        }
+        Err(e) => {
+            if json_output {
+                let err_result = serde_json::json!({
+                    "valid": false,
+                    "errors": [{"message": e.to_string(), "code": "PARSE_ERROR"}],
+                    "warnings": []
+                });
+                println!("{}", serde_json::to_string_pretty(&err_result).unwrap());
+            } else {
+                println!("Error: {e}");
+            }
+            std::process::exit(1);
+        }
     }
 }
 
@@ -186,11 +542,17 @@ fn cmd_workspace_info() {
     println!("  musterbox-testkit    TestKit — mock transport, deterministic helpers");
     println!("  musterbox-config     Config — versioned manifest, validation, normalization");
     println!("  musterbox-cli        CLI — this tool");
+    println!("  musterbox-diagnostics Diagnostics — logging, metrics, health, bundles");
     println!();
-    println!("Architecture phase:   Step 3 of 20 — Protocol Contracts");
+    println!(
+        "Architecture phase:   Step 11 of 20 — Observability, Diagnostics, Security Hardening"
+    );
+    println!("  musterbox-event-plane  WebSocket event plane — state machine, heartbeats, resume");
+    println!("  musterbox-session      Session security — short-lived credentials, token refresh");
+    println!("  musterbox-client       Client — outbound pipeline orchestration");
     println!("Backend integration:  DISCONNECTED_BY_DESIGN");
-    println!("Unity adapter:        NOT_IMPLEMENTED");
-    println!("Godot adapter:        NOT_IMPLEMENTED");
+    println!("Unity adapter:        IMPLEMENTED (adapters/unity/)");
+    println!("Godot adapter:        IMPLEMENTED (adapters/godot/)");
 }
 
 fn cmd_config_validate(file: &std::path::Path) {
@@ -260,7 +622,32 @@ fn cmd_config_inspect(file: &std::path::Path) {
     }
 }
 
-fn cmd_config_generate(schema_version: u32) {
+fn cmd_config_generate(schema_version: u32, json: bool) {
+    if json {
+        let cfg = musterbox_config::MusterBoxConfig {
+            websocket: musterbox_config::WebSocketConfig::default(),
+            session: musterbox_config::SessionConfig::default(),
+            schema_version,
+            game: musterbox_config::GameConfig {
+                game_id: "my-game".to_owned(),
+                display_name: "My Game".to_owned(),
+                environment: musterbox_config::Environment::Sandbox,
+            },
+            sdk: musterbox_config::SdkConfig::default(),
+            transport: musterbox_config::TransportConfig::default(),
+            events: musterbox_config::EventConfig::default(),
+            diagnostics: musterbox_config::DiagnosticsConfig::default(),
+        };
+        match serde_json::to_string_pretty(&cfg) {
+            Ok(json_str) => println!("{json_str}"),
+            Err(e) => {
+                println!("Error serializing configuration: {e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+
     println!("# MusterBox SDK Configuration");
     println!("# Generated by: musterbox config generate");
     println!();
@@ -308,18 +695,31 @@ fn cmd_config_schema() {
 
 // ── Protocol commands ─────────────────────────────────────────────
 
-fn cmd_protocol_version() {
+fn cmd_protocol_version(json: bool) {
     let v = musterbox_protocol::ProtocolVersion::CURRENT;
+    if json {
+        let abi = format!(
+            "{}.{}.{}",
+            musterbox_ffi::ABI_VERSION_MAJOR,
+            musterbox_ffi::ABI_VERSION_MINOR,
+            musterbox_ffi::ABI_VERSION_PATCH
+        );
+        let out = serde_json::json!({
+            "protocol_version": format!("{v}"),
+            "sdk_version": env!("CARGO_PKG_VERSION"),
+            "abi_version": abi,
+        });
+        println!("{}", serde_json::to_string_pretty(&out).unwrap());
+        return;
+    }
+
     println!("MusterBox Protocol");
     println!("  Version:          {v}");
     println!(
         "  Envelope limit:   {} bytes",
         musterbox_protocol::MAX_ENVELOPE_SIZE
     );
-    println!(
-        "  Max extensions:   {}",
-        musterbox_protocol::MAX_EXTENSIONS
-    );
+    println!("  Max extensions:   {}", musterbox_protocol::MAX_EXTENSIONS);
 }
 
 fn cmd_protocol_registry() {
@@ -340,11 +740,12 @@ fn cmd_protocol_registry() {
                 current_category = reg.category.clone();
                 println!("  [{current_category}]");
             }
-            let resp = if reg.requires_response { " [response]" } else { "" };
-            println!(
-                "    {:<40} {}{}",
-                reg.kind, reg.description, resp
-            );
+            let resp = if reg.requires_response {
+                " [response]"
+            } else {
+                ""
+            };
+            println!("    {:<40} {}{}", reg.kind, reg.description, resp);
         }
     }
 }
@@ -399,7 +800,10 @@ fn cmd_protocol_validate(file: &std::path::Path) {
     }
 
     // Check message ID
-    if let Some(id) = envelope.get("message_id").or_else(|| value.get("message_id")) {
+    if let Some(id) = envelope
+        .get("message_id")
+        .or_else(|| value.get("message_id"))
+    {
         if let Some(s) = id.as_str() {
             if s.is_empty() {
                 errors.push("MBX-PROTOCOL-004: empty message_id".into());
@@ -432,9 +836,7 @@ fn cmd_protocol_validate(file: &std::path::Path) {
     if let Some(created) = envelope.get("created_at") {
         if let Some(s) = created.as_str() {
             if !s.ends_with('Z') {
-                errors.push(
-                    "MBX-PROTOCOL-005: timestamp must end with 'Z' for UTC".into(),
-                );
+                errors.push("MBX-PROTOCOL-005: timestamp must end with 'Z' for UTC".into());
             }
         }
     }
@@ -442,10 +844,7 @@ fn cmd_protocol_validate(file: &std::path::Path) {
     if errors.is_empty() {
         println!("Validation PASSED — message is structurally valid.");
     } else {
-        println!(
-            "Validation FAILED — {} error(s):",
-            errors.len()
-        );
+        println!("Validation FAILED — {} error(s):", errors.len());
         println!();
         for err in &errors {
             println!("  {err}");
@@ -486,12 +885,22 @@ fn cmd_protocol_inspect(file: &std::path::Path) {
         .unwrap_or(&value);
 
     if let Some(ver) = envelope.get("protocol_version") {
-        let major = ver.get("major").and_then(serde_json::Value::as_u64).unwrap_or(0);
-        let minor = ver.get("minor").and_then(serde_json::Value::as_u64).unwrap_or(0);
+        let major = ver
+            .get("major")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
+        let minor = ver
+            .get("minor")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
         println!("  Protocol version: {major}.{minor}");
     }
 
-    if let Some(id) = envelope.get("message_id").or_else(|| value.get("message_id")).and_then(|v| v.as_str()) {
+    if let Some(id) = envelope
+        .get("message_id")
+        .or_else(|| value.get("message_id"))
+        .and_then(|v| v.as_str())
+    {
         println!("  Message ID:       {id}");
     }
 
@@ -509,11 +918,11 @@ fn cmd_protocol_inspect(file: &std::path::Path) {
         println!("  Game ID:          {game}");
     }
     if let Some(seq) = envelope.get("sequence") {
-        let val = seq.get("value").and_then(serde_json::Value::as_u64).unwrap_or(0);
-        let scope = seq
-            .get("scope")
-            .and_then(|v| v.as_str())
-            .unwrap_or("?");
+        let val = seq
+            .get("value")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
+        let scope = seq.get("scope").and_then(|v| v.as_str()).unwrap_or("?");
         println!("  Sequence:         {scope}:{val}");
     }
 
@@ -534,20 +943,11 @@ fn cmd_protocol_inspect(file: &std::path::Path) {
         if outcome.get("accepted").is_some() {
             println!("  Outcome:          accepted");
         } else if let Some(err) = outcome.get("rejected") {
-            let code = err
-                .get("code")
-                .and_then(|v| v.as_str())
-                .unwrap_or("?");
-            let msg = err
-                .get("message")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let code = err.get("code").and_then(|v| v.as_str()).unwrap_or("?");
+            let msg = err.get("message").and_then(|v| v.as_str()).unwrap_or("");
             println!("  Outcome:          rejected [{code}] {msg}");
         } else if let Some(def) = outcome.get("deferred") {
-            let ref_id = def
-                .get("reference")
-                .and_then(|v| v.as_str())
-                .unwrap_or("?");
+            let ref_id = def.get("reference").and_then(|v| v.as_str()).unwrap_or("?");
             println!("  Outcome:          deferred (ref: {ref_id})");
         }
     }
@@ -681,14 +1081,8 @@ fn cmd_protocol_negotiate(local_versions: &str, remote_versions: &str) {
     if common.is_empty() {
         println!("  Result:           INCOMPATIBLE");
         println!("  Reason:           No common protocol versions");
-        println!(
-            "  Local offered:    {}",
-            local.join(", ")
-        );
-        println!(
-            "  Remote offered:   {}",
-            remote.join(", ")
-        );
+        println!("  Local offered:    {}", local.join(", "));
+        println!("  Remote offered:   {}", remote.join(", "));
     } else {
         // Pick the highest common version
         let negotiated = match common.last() {

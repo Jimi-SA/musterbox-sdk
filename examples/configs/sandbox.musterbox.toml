@@ -3,6 +3,20 @@
 
 schema_version = 1
 
+[websocket]
+# url_override = "ws://localhost:8080/ws"    # optional, for local testing
+connect_timeout_ms = 10000
+heartbeat_interval_ms = 30000
+heartbeat_timeout_ms = 10000
+max_missed_heartbeats = 3
+reconnect_delay_ms = 1000
+max_reconnect_attempts = 5
+resume_lifetime_secs = 300
+
+[session]
+token_refresh_threshold_percent = 80
+credential_store_type = "in_memory"
+
 [game]
 game_id = "sandbox-game"
 display_name = "Sandbox Game"

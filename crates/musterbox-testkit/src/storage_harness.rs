@@ -313,7 +313,9 @@ mod tests {
             .append_event("c2", &sample_envelope(), "cfp", "efp")
             .unwrap();
 
-        let batch = harness.claim_pending("worker-1", 10, 1024 * 1024, 300).unwrap();
+        let batch = harness
+            .claim_pending("worker-1", 10, 1024 * 1024, 300)
+            .unwrap();
         assert_eq!(batch.events_claimed, 2);
         assert_eq!(batch.events[0].lease_owner.as_deref(), Some("worker-1"));
         harness.assert_pending_count(0);
@@ -353,9 +355,7 @@ mod tests {
         let ev = harness
             .append_event("state-claim", &sample_envelope(), "cfp", "efp")
             .unwrap();
-        harness
-            .claim_pending("w", 10, 1024 * 1024, 300)
-            .unwrap();
+        harness.claim_pending("w", 10, 1024 * 1024, 300).unwrap();
         harness.assert_event_state(&ev, musterbox_storage::StoredEventState::Claimed);
     }
 

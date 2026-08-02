@@ -3,8 +3,8 @@
 //! All identifiers are opaque strings with validated format.
 //! They do not assume UUID, database keys, or specific structure.
 
-use std::fmt;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 /// Maximum identifier length.
 pub const MAX_IDENTIFIER_LENGTH: usize = 128;

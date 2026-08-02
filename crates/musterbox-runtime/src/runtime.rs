@@ -1,15 +1,20 @@
 //! SDK runtime — lifecycle, supervised execution, and engine-safe delivery.
 
-use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::cancel::CancellationToken;
 use crate::command_queue::{CommandQueue, SubmitResult};
 use crate::config::{RuntimeMode, RuntimeOptions};
-use crate::error::{RuntimeErrorCode, RuntimeError};
+use crate::error::{RuntimeError, RuntimeErrorCode};
 use crate::event_queue::{DeliveryClass, EventQueue, QueuedEvent};
-use crate::health::{DiagnosticsSnapshot, HealthStatus, QueueHealth, RuntimeHealth, SafeRuntimeFailure};
+use crate::health::{
+    DiagnosticsSnapshot, HealthStatus, QueueHealth, RuntimeHealth, SafeRuntimeFailure,
+};
 use crate::lifecycle::{RuntimeState, StateTransition};
 use crate::timer::TimerScheduler;
 use crate::worker::Supervisor;
@@ -35,7 +40,7 @@ impl Default for TickBudget {
 }
 
 /// Result of a manual tick operation.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct TickResult {
     pub commands_processed: usize,
     pub events_emitted: usize,
@@ -83,12 +88,10 @@ pub struct SdkRuntime {
 
 impl SdkRuntime {
     /// Create a new runtime from validated configuration.
-    pub fn new(
-        options: RuntimeOptions,
-    ) -> Result<Self, RuntimeError> {
-        options.validate().map_err(|msg| {
-            RuntimeError::new(RuntimeErrorCode::InvalidRuntimeConfiguration, msg)
-        })?;
+    pub fn new(options: RuntimeOptions) -> Result<Self, RuntimeError> {
+        options
+            .validate()
+            .map_err(|msg| RuntimeError::new(RuntimeErrorCode::InvalidRuntimeConfiguration, msg))?;
 
         let inner = Arc::new(RuntimeInner {
             state: Mutex::new(RuntimeState::Uninitialized),
@@ -227,8 +230,14 @@ impl RuntimeHandle {
             event_queue_capacity: health.event_queue.capacity,
             event_queue_depth: health.event_queue.depth,
             worker_count: workers.len(),
-            workers_running: workers.iter().filter(|w| w.state == crate::worker::WorkerState::Running).count(),
-            workers_failed: workers.iter().filter(|w| w.state == crate::worker::WorkerState::Failed).count(),
+            workers_running: workers
+                .iter()
+                .filter(|w| w.state == crate::worker::WorkerState::Running)
+                .count(),
+            workers_failed: workers
+                .iter()
+                .filter(|w| w.state == crate::worker::WorkerState::Failed)
+                .count(),
             restart_count: health.restart_count,
             panic_count: health.panic_count,
             last_failure_code: health.last_failure.as_ref().map(|f| f.code.clone()),
@@ -400,12 +409,17 @@ impl RuntimeController {
         self.emit_event_sdk("sdk-stopped");
 
         // Join thread if any
-        let join_handle = self.inner.thread_handle.lock().map_err(|e| {
-            RuntimeError::new(
-                RuntimeErrorCode::RuntimeInvariantViolation,
-                format!("handle lock poisoned: {e}"),
-            )
-        })?.take();
+        let join_handle = self
+            .inner
+            .thread_handle
+            .lock()
+            .map_err(|e| {
+                RuntimeError::new(
+                    RuntimeErrorCode::RuntimeInvariantViolation,
+                    format!("handle lock poisoned: {e}"),
+                )
+            })?
+            .take();
 
         if let Some(handle) = join_handle {
             let _ = handle.join();
@@ -486,7 +500,8 @@ impl RuntimeController {
 
         result.remaining_command_depth = self.inner.command_queue.depth();
         result.remaining_event_depth = self.inner.event_queue.total_depth();
-        result.has_more_work = result.remaining_command_depth > 0 || result.remaining_event_depth > 0;
+        result.has_more_work =
+            result.remaining_command_depth > 0 || result.remaining_event_depth > 0;
 
         Ok(result)
     }
@@ -572,7 +587,10 @@ impl RuntimeController {
 impl Drop for SdkRuntime {
     fn drop(&mut self) {
         // Ensure background thread is stopped
-        self.handle.inner.thread_running.store(false, Ordering::Release);
+        self.handle
+            .inner
+            .thread_running
+            .store(false, Ordering::Release);
         self.handle.inner.cancellation.cancel();
         if let Ok(mut handle) = self.handle.inner.thread_handle.lock() {
             if let Some(h) = handle.take() {

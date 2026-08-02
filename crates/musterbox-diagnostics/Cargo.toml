@@ -1,0 +1,23 @@
+[package]
+name = "musterbox-diagnostics"
+description = "MusterBox SDK diagnostics — structured logging, metrics, health checks, diagnostic bundles"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing = { workspace = true, features = ["attributes"] }
+uuid.workspace = true
+toml = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+sysinfo = "0.33"
+regex-lite = "0.1"

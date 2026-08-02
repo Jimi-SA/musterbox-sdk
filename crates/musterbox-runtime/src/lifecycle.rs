@@ -1,6 +1,6 @@
 //! Runtime lifecycle state machine.
 
-use crate::error::{RuntimeErrorCode, RuntimeError};
+use crate::error::{RuntimeError, RuntimeErrorCode};
 use serde::{Deserialize, Serialize};
 
 /// Runtime lifecycle states.
@@ -54,13 +54,11 @@ impl RuntimeState {
         if self.valid_targets().contains(&target) {
             Ok(target)
         } else {
-            Err(
-                RuntimeError::new(
-                    RuntimeErrorCode::InvalidLifecycleTransition,
-                    format!("cannot transition from {self:?} to {target:?}"),
-                )
-                .with_detail(format!("valid_targets: {:?}", self.valid_targets())),
+            Err(RuntimeError::new(
+                RuntimeErrorCode::InvalidLifecycleTransition,
+                format!("cannot transition from {self:?} to {target:?}"),
             )
+            .with_detail(format!("valid_targets: {:?}", self.valid_targets())))
         }
     }
 }
@@ -98,25 +96,85 @@ mod tests {
 
     #[test]
     fn valid_transitions() {
-        assert!(RuntimeState::Uninitialized.transition_to(RuntimeState::Starting).is_ok());
-        assert!(RuntimeState::Starting.transition_to(RuntimeState::Running).is_ok());
-        assert!(RuntimeState::Starting.transition_to(RuntimeState::Failed).is_ok());
-        assert!(RuntimeState::Running.transition_to(RuntimeState::Degraded).is_ok());
-        assert!(RuntimeState::Running.transition_to(RuntimeState::Stopping).is_ok());
-        assert!(RuntimeState::Degraded.transition_to(RuntimeState::Running).is_ok());
-        assert!(RuntimeState::Degraded.transition_to(RuntimeState::Stopping).is_ok());
-        assert!(RuntimeState::Stopping.transition_to(RuntimeState::Stopped).is_ok());
-        assert!(RuntimeState::Failed.transition_to(RuntimeState::Stopping).is_ok());
+        assert!(
+            RuntimeState::Uninitialized
+                .transition_to(RuntimeState::Starting)
+                .is_ok()
+        );
+        assert!(
+            RuntimeState::Starting
+                .transition_to(RuntimeState::Running)
+                .is_ok()
+        );
+        assert!(
+            RuntimeState::Starting
+                .transition_to(RuntimeState::Failed)
+                .is_ok()
+        );
+        assert!(
+            RuntimeState::Running
+                .transition_to(RuntimeState::Degraded)
+                .is_ok()
+        );
+        assert!(
+            RuntimeState::Running
+                .transition_to(RuntimeState::Stopping)
+                .is_ok()
+        );
+        assert!(
+            RuntimeState::Degraded
+                .transition_to(RuntimeState::Running)
+                .is_ok()
+        );
+        assert!(
+            RuntimeState::Degraded
+                .transition_to(RuntimeState::Stopping)
+                .is_ok()
+        );
+        assert!(
+            RuntimeState::Stopping
+                .transition_to(RuntimeState::Stopped)
+                .is_ok()
+        );
+        assert!(
+            RuntimeState::Failed
+                .transition_to(RuntimeState::Stopping)
+                .is_ok()
+        );
     }
 
     #[test]
     fn invalid_transitions() {
-        assert!(RuntimeState::Uninitialized.transition_to(RuntimeState::Running).is_err());
-        assert!(RuntimeState::Uninitialized.transition_to(RuntimeState::Stopped).is_err());
-        assert!(RuntimeState::Running.transition_to(RuntimeState::Starting).is_err());
-        assert!(RuntimeState::Running.transition_to(RuntimeState::Uninitialized).is_err());
-        assert!(RuntimeState::Stopped.transition_to(RuntimeState::Running).is_err());
-        assert!(RuntimeState::Failed.transition_to(RuntimeState::Running).is_err());
+        assert!(
+            RuntimeState::Uninitialized
+                .transition_to(RuntimeState::Running)
+                .is_err()
+        );
+        assert!(
+            RuntimeState::Uninitialized
+                .transition_to(RuntimeState::Stopped)
+                .is_err()
+        );
+        assert!(
+            RuntimeState::Running
+                .transition_to(RuntimeState::Starting)
+                .is_err()
+        );
+        assert!(
+            RuntimeState::Running
+                .transition_to(RuntimeState::Uninitialized)
+                .is_err()
+        );
+        assert!(
+            RuntimeState::Stopped
+                .transition_to(RuntimeState::Running)
+                .is_err()
+        );
+        assert!(
+            RuntimeState::Failed
+                .transition_to(RuntimeState::Running)
+                .is_err()
+        );
     }
 
     #[test]

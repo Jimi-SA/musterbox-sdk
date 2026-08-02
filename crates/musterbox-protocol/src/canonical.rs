@@ -68,8 +68,8 @@ impl CanonicalMessage {
 
 /// JCS (JSON Canonicalization Scheme) helpers.
 pub mod jcs {
-    use sha2::{Digest, Sha256};
     use serde::Serialize;
+    use sha2::{Digest, Sha256};
 
     /// Canonicalize a JSON value according to JCS.
     pub fn canonicalize<T: Serialize>(value: &T) -> Result<Vec<u8>, serde_json::Error> {
@@ -82,9 +82,7 @@ pub mod jcs {
     }
 
     /// Compute a JCS-SHA256 fingerprint.
-    pub fn fingerprint<T: Serialize>(
-        value: &T,
-    ) -> Result<String, Box<dyn std::error::Error>> {
+    pub fn fingerprint<T: Serialize>(value: &T) -> Result<String, Box<dyn std::error::Error>> {
         let canonical = canonicalize(value)?;
         let hash = Sha256::digest(&canonical);
         Ok(format!("{:x}", hash))
@@ -188,7 +186,10 @@ mod tests {
             json!({"version": "1.0"}),
         );
         let msg2 = msg1.clone();
-        assert_eq!(msg1.to_canonical_bytes().unwrap(), msg2.to_canonical_bytes().unwrap());
+        assert_eq!(
+            msg1.to_canonical_bytes().unwrap(),
+            msg2.to_canonical_bytes().unwrap()
+        );
     }
 
     #[test]

@@ -27,6 +27,8 @@ mod tests {
 
     fn raw_config() -> MusterBoxConfig {
         MusterBoxConfig {
+            session: crate::SessionConfig::default(),
+            websocket: crate::WebSocketConfig::default(),
             schema_version: 1,
             game: GameConfig {
                 game_id: "  test-game  ".into(),

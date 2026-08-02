@@ -68,11 +68,7 @@ impl ResponseMetadata {
 impl<T> ResponseEnvelope<T> {
     /// Create an accepted response.
     #[must_use]
-    pub fn accepted(
-        message_id: MessageId,
-        command_message_id: MessageId,
-        result: T,
-    ) -> Self {
+    pub fn accepted(message_id: MessageId, command_message_id: MessageId, result: T) -> Self {
         Self {
             metadata: ResponseMetadata::new(message_id, command_message_id),
             outcome: ResponseOutcome::Accepted(result),
@@ -165,7 +161,9 @@ mod tests {
         let err = ProtocolError::new(ProtocolErrorCode::InvalidIdentifier, "bad id");
         let resp = ResponseEnvelope::<()>::rejected(msg_id, cmd_id, err);
         match &resp.outcome {
-            ResponseOutcome::Rejected(e) => assert_eq!(e.code, ProtocolErrorCode::InvalidIdentifier),
+            ResponseOutcome::Rejected(e) => {
+                assert_eq!(e.code, ProtocolErrorCode::InvalidIdentifier);
+            }
             _ => panic!("expected rejected"),
         }
     }

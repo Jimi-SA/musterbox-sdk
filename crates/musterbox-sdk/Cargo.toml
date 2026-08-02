@@ -1,0 +1,33 @@
+[package]
+name = "musterbox-sdk"
+description = "MusterBox SDK — stable public Rust API for SDK initialization, session management, event submission, and event polling"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+musterbox-runtime = { version = "0.1", path = "../musterbox-runtime" }
+musterbox-protocol = { version = "0.1", path = "../musterbox-protocol" }
+musterbox-config = { version = "0.1", path = "../musterbox-config" }
+musterbox-client = { version = "0.1", path = "../musterbox-client" }
+musterbox-event-plane = { version = "0.1", path = "../musterbox-event-plane" }
+musterbox-session = { version = "0.1", path = "../musterbox-session" }
+musterbox-storage = { version = "0.1", path = "../musterbox-storage" }
+
+uuid = { workspace = true, features = ["v4"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time", "net", "rt"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+tracing = { workspace = true }
+
+[[example]]
+name = "wallet_stream_e2e"
+path = "examples/wallet_stream_e2e.rs"

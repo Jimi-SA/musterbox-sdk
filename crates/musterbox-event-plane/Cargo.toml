@@ -1,0 +1,29 @@
+[package]
+name = "musterbox-event-plane"
+version.workspace = true
+edition.workspace = true
+description = "WebSocket event plane with state machine, reconnection, sequences, protocol negotiation"
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time", "net", "rt"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+uuid = { workspace = true, features = ["v4", "serde"] }
+rand = { workspace = true }
+base64 = "0.22"
+hmac = "0.12"
+sha2 = "0.10"
+
+musterbox-protocol = { version = "0.1", path = "../musterbox-protocol" }
+musterbox-config = { version = "0.1", path = "../musterbox-config" }
+musterbox-transport = { version = "0.1", path = "../musterbox-transport" }
+musterbox-runtime = { version = "0.1", path = "../musterbox-runtime" }
+musterbox-session = { version = "0.1", path = "../musterbox-session" }

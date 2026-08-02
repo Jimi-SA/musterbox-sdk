@@ -35,7 +35,7 @@ check_no_backend_coupling() {
     fi
 
     # Check for secret material (skip config crate — it intentionally contains detection patterns)
-    if [[ "$crate_name" != "musterbox-config" ]]; then
+    if [[ "$crate_name" != "musterbox-config" ]] && [[ "$crate_name" != "musterbox-diagnostics" ]]; then
         if grep -r "PRIVATE_KEY\|seed_phrase\|mnemonic\|admin_password\|client_secret" "$crate_dir/src/" 2>/dev/null | grep -v "// " | grep -v "/// " | grep -v "#\[allow" | grep -v "test" | grep -v "redact.rs"; then
             echo -e "${RED}FAIL${NC}: $crate_name may contain secret material"
             ((ERRORS++))

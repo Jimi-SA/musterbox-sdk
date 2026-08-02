@@ -1,6 +1,6 @@
 [package]
 name = "musterbox-testkit"
-description = "MusterBox SDK test kit — harnesses, assertions, and helpers for deterministic runtime testing"
+description = "MusterBox SDK test kit — harnesses, assertions, mock transports, contract tests"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,9 +8,25 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[dependencies]
-musterbox-runtime = { path = "../musterbox-runtime" }
-musterbox-storage = { path = "../musterbox-storage" }
-
 [lints]
 workspace = true
+
+[dependencies]
+musterbox-runtime = { version = "0.1", path = "../musterbox-runtime" }
+musterbox-storage = { version = "0.1", path = "../musterbox-storage" }
+musterbox-sdk = { version = "0.1", path = "../musterbox-sdk" }
+musterbox-config = { version = "0.1", path = "../musterbox-config" }
+musterbox-protocol = { version = "0.1", path = "../musterbox-protocol" }
+musterbox-session = { version = "0.1", path = "../musterbox-session" }
+musterbox-transport = { version = "0.1", path = "../musterbox-transport" }
+musterbox-event-plane = { version = "0.1", path = "../musterbox-event-plane" }
+musterbox-client = { version = "0.1", path = "../musterbox-client" }
+tokio = { workspace = true, features = ["sync", "time", "net", "rt", "macros"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+rand = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }

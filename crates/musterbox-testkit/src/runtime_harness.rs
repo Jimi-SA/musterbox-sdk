@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use musterbox_runtime::{
-    DeliveryClass, ManualClock, QueuedEvent, RuntimeController, RuntimeHandle,
-    RuntimeError, RuntimeOptions, RuntimeState, SdkRuntime, TickBudget, TickResult,
+    DeliveryClass, ManualClock, QueuedEvent, RuntimeController, RuntimeError, RuntimeHandle,
+    RuntimeOptions, RuntimeState, SdkRuntime, TickBudget, TickResult,
 };
 
 pub struct RuntimeTestHarness {
@@ -146,10 +146,7 @@ impl EventSequenceAssert {
     }
 
     pub fn assert_class(events: &[QueuedEvent], class: DeliveryClass, min_count: usize) {
-        let count = events
-            .iter()
-            .filter(|e| e.delivery_class == class)
-            .count();
+        let count = events.iter().filter(|e| e.delivery_class == class).count();
         assert!(
             count >= min_count,
             "expected at least {min_count} events with class {class:?}, found {count}"

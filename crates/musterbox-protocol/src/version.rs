@@ -3,8 +3,8 @@
 //! The protocol version is independent of the SDK crate version,
 //! configuration schema version, and FFI ABI version.
 
-use std::fmt;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 /// Strongly typed protocol version.
 ///

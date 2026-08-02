@@ -46,10 +46,7 @@ impl CapabilitySet {
             .any(|v| other.protocol_versions.contains(v));
 
         // Check if all categories in other are supported by us
-        let has_required_categories = other
-            .categories
-            .iter()
-            .all(|c| self.categories.contains(c));
+        let has_required_categories = other.categories.iter().all(|c| self.categories.contains(c));
 
         has_common_version && has_required_categories
     }
@@ -217,8 +214,7 @@ mod tests {
 
     #[test]
     fn test_compatibility_offer() {
-        let offer =
-            CompatibilityOffer::new("1.0", CapabilitySet::with_protocol_version("1.0"));
+        let offer = CompatibilityOffer::new("1.0", CapabilitySet::with_protocol_version("1.0"));
         assert_eq!(offer.protocol_version, "1.0");
         assert!(offer.constraints.is_empty());
     }

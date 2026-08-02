@@ -1,0 +1,108 @@
+[gd_scene load_steps=2 format=3 uid="uid://demo_main_scene"]
+
+[ext_resource type="Script" path="res://main.gd" id="1"]
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 1024.0
+offset_bottom = 768.0
+script = ExtResource("1")
+size = Vector2(1024, 768)
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 1024.0
+offset_bottom = 768.0
+color = Color(0.11, 0.11, 0.13, 1.0)
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 40.0
+offset_top = 20.0
+offset_right = 984.0
+offset_bottom = 60.0
+theme_override_font_sizes/font_size = 28
+text = "MusterBox SDK Demo"
+horizontal_alignment = 1
+
+[node name="StatusLabel" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 40.0
+offset_top = 70.0
+offset_right = 984.0
+offset_bottom = 95.0
+text = "Status: unknown"
+
+[node name="VBoxContainer" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 40.0
+offset_top = 110.0
+offset_right = 984.0
+offset_bottom = 680.0
+
+[node name="HBoxButtons" type="HBoxContainer" parent="VBoxContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Initialize" type="Button" parent="VBoxContainer/HBoxButtons"]
+layout_mode = 2
+text = "Initialize"
+size_flags_horizontal = 6
+
+[node name="Start" type="Button" parent="VBoxContainer/HBoxButtons"]
+layout_mode = 2
+text = "Start"
+size_flags_horizontal = 6
+
+[node name="SubmitEvent" type="Button" parent="VBoxContainer/HBoxButtons"]
+layout_mode = 2
+text = "Submit Event"
+size_flags_horizontal = 6
+
+[node name="Shutdown" type="Button" parent="VBoxContainer/HBoxButtons"]
+layout_mode = 2
+text = "Shutdown"
+size_flags_horizontal = 6
+
+[node name="HBoxActions" type="HBoxContainer" parent="VBoxContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Authenticate" type="Button" parent="VBoxContainer/HBoxActions"]
+layout_mode = 2
+text = "Authenticate"
+size_flags_horizontal = 6
+
+[node name="GetStatus" type="Button" parent="VBoxContainer/HBoxActions"]
+layout_mode = 2
+text = "Get Status"
+size_flags_horizontal = 6
+
+[node name="LogLabel" type="Label" parent="VBoxContainer"]
+layout_mode = 2
+text = "Log Output:"
+size_flags_vertical = 0
+
+[node name="LogOutput" type="RichTextLabel" parent="VBoxContainer"]
+layout_mode = 2
+size_flags_vertical = 3
+scroll_active = true
+bbcode_enabled = true
+fit_content = true
+text = ""
+
+[connection signal="pressed" from="VBoxContainer/HBoxButtons/Initialize" to="Main" method="_on_initialize_pressed"]
+[connection signal="pressed" from="VBoxContainer/HBoxButtons/Start" to="Main" method="_on_start_pressed"]
+[connection signal="pressed" from="VBoxContainer/HBoxButtons/SubmitEvent" to="Main" method="_on_submit_pressed"]
+[connection signal="pressed" from="VBoxContainer/HBoxButtons/Shutdown" to="Main" method="_on_shutdown_pressed"]
+[connection signal="pressed" from="VBoxContainer/HBoxActions/Authenticate" to="Main" method="_on_authenticate_pressed"]
+[connection signal="pressed" from="VBoxContainer/HBoxActions/GetStatus" to="Main" method="_on_status_pressed"]

@@ -159,6 +159,8 @@ mod tests {
     #[test]
     fn redact_config_produces_output() {
         let config = MusterBoxConfig {
+            session: crate::SessionConfig::default(),
+            websocket: crate::WebSocketConfig::default(),
             schema_version: 1,
             game: crate::GameConfig {
                 game_id: "test-game".into(),
@@ -213,6 +215,8 @@ mod tests {
     #[test]
     fn redacted_output_does_not_contain_secrets() {
         let config = MusterBoxConfig {
+            session: crate::SessionConfig::default(),
+            websocket: crate::WebSocketConfig::default(),
             schema_version: 1,
             game: crate::GameConfig {
                 game_id: "my_wallet_secret_key".into(),

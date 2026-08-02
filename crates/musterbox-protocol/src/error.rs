@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::error_types::{ErrorCategory, ErrorSeverity, ProtocolErrorCode, RetryDirective, SafeDetails};
+use crate::error_types::{
+    ErrorCategory, ErrorSeverity, ProtocolErrorCode, RetryDirective, SafeDetails,
+};
 use crate::id::*;
 
 /// A protocol error with stable codes and safe diagnostic details.
@@ -119,8 +121,9 @@ impl ProtocolError {
             | ProtocolErrorCode::InvalidTimestamp
             | ProtocolErrorCode::InvalidSequenceNumber
             | ProtocolErrorCode::NonFiniteNumericValue => ErrorCategory::Validation,
-            ProtocolErrorCode::PayloadTooLarge
-            | ProtocolErrorCode::PayloadNestingTooDeep => ErrorCategory::Payload,
+            ProtocolErrorCode::PayloadTooLarge | ProtocolErrorCode::PayloadNestingTooDeep => {
+                ErrorCategory::Payload
+            }
             ProtocolErrorCode::UnsupportedMessageKind => ErrorCategory::Unsupported,
             ProtocolErrorCode::DuplicateMessageIdentifier => ErrorCategory::Conflict,
             ProtocolErrorCode::InvalidBatch => ErrorCategory::Validation,
@@ -155,10 +158,7 @@ mod tests {
 
     #[test]
     fn error_creation() {
-        let err = ProtocolError::new(
-            ProtocolErrorCode::InvalidIdentifier,
-            "bad identifier",
-        );
+        let err = ProtocolError::new(ProtocolErrorCode::InvalidIdentifier, "bad identifier");
         assert_eq!(err.code.code_str(), "MBX-PROTOCOL-004");
         assert_eq!(err.message, "bad identifier");
         assert!(!err.retryable);
@@ -189,7 +189,10 @@ mod tests {
     fn error_is_retryable() {
         let err = ProtocolError::new(ProtocolErrorCode::IncompatibleCapabilities, "nope");
         assert!(err.retryable);
-        assert!(matches!(err.retry_directive, RetryDirective::RetryAfterReconfiguration));
+        assert!(matches!(
+            err.retry_directive,
+            RetryDirective::RetryAfterReconfiguration
+        ));
     }
 
     #[test]

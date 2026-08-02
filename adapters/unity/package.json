@@ -1,0 +1,37 @@
+{
+  "name": "com.musterbox.sdk",
+  "version": "1.0.0",
+  "displayName": "MusterBox SDK",
+  "description": "Official MusterBox SDK for Unity. Provides a complete C# wrapper around the MusterBox C ABI, with editor tools, lifecycle management, and sample projects.",
+  "unity": "2020.3",
+  "unityRelease": "0f1",
+  "documentationUrl": "https://musterbox.dev/docs/unity",
+  "changelogUrl": "https://github.com/musterbox/musterbox-sdk/blob/main/adapters/unity/CHANGELOG.md",
+  "licensesUrl": "https://github.com/musterbox/musterbox-sdk/blob/main/LICENSE",
+  "dependencies": {},
+  "keywords": [
+    "musterbox",
+    "sdk",
+    "game",
+    "backend",
+    "networking",
+    "analytics"
+  ],
+  "author": {
+    "name": "MusterBox",
+    "email": "support@musterbox.dev",
+    "url": "https://musterbox.dev"
+  },
+  "samples": [
+    {
+      "displayName": "Basic Integration",
+      "description": "Basic SDK integration example with initialization, authentication, and event submission.",
+      "path": "Samples~/BasicIntegration"
+    },
+    {
+      "displayName": "Advanced Integration",
+      "description": "Advanced SDK integration with event logging UI and session management.",
+      "path": "Samples~/AdvancedIntegration"
+    }
+  ]
+}

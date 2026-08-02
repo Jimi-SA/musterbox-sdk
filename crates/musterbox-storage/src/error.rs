@@ -588,10 +588,7 @@ mod tests {
 
     #[test]
     fn code_accessor() {
-        assert_eq!(
-            StorageError::BackendUnavailable.code(),
-            "MBX-STORAGE-002"
-        );
+        assert_eq!(StorageError::BackendUnavailable.code(), "MBX-STORAGE-002");
         assert_eq!(
             StorageError::StorageInvariantViolation.code(),
             "MBX-STORAGE-025"
@@ -600,10 +597,7 @@ mod tests {
 
     #[test]
     fn message_accessor() {
-        assert_eq!(
-            StorageError::EventNotFound.message(),
-            "Event not found"
-        );
+        assert_eq!(StorageError::EventNotFound.message(), "Event not found");
     }
 
     #[test]

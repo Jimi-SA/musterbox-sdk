@@ -1,7 +1,7 @@
 //! Stable runtime error codes (MBX-RUNTIME-NNN).
 
-use std::fmt;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 /// Stable runtime error codes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -116,9 +116,9 @@ impl RuntimeErrorCode {
     #[must_use]
     pub const fn severity(&self) -> ErrorSeverity {
         match self {
-            Self::RuntimeFailed
-            | Self::CriticalWorkerFailure
-            | Self::RuntimeInvariantViolation => ErrorSeverity::Critical,
+            Self::RuntimeFailed | Self::CriticalWorkerFailure | Self::RuntimeInvariantViolation => {
+                ErrorSeverity::Critical
+            }
             Self::WorkerStartFailure
             | Self::WorkerRestartExhausted
             | Self::PanicContained

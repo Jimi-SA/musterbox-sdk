@@ -1,0 +1,49 @@
+name: Miri Memory Safety
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 3 * * 0'
+
+env:
+  CARGO_TERM_COLOR: always
+  MIRIFLAGS: -Zmiri-disable-isolation
+
+jobs:
+  miri:
+    name: Miri (${{ matrix.crate }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [musterbox-ffi]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install nightly toolchain
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Run Miri on ${{ matrix.crate }}
+        run: cargo miri test -p ${{ matrix.crate }}
+        env:
+          MIRIFLAGS: -Zmiri-disable-isolation
+
+      - name: Upload Miri report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: miri-${{ matrix.crate }}
+          path: |
+            target/miri/**/test-results
+            target/miri/**/reports
+          if-no-files-found: ignore

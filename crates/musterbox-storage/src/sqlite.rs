@@ -1,15 +1,15 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 
 use crate::error::StorageError;
 use crate::journal::{AppendRequest, EventJournal, StorageClock};
 use crate::model::{
     AcknowledgeRequest, ClaimRequest, ClaimedBatch, CompactionReport, EventStateCounts,
-    QuotaStatus, RejectRequest, ReleaseClaimRequest, RecoveryReport,
-    RetentionReport, StorageBackendKind, StorageConfig, StorageDiagnostics, StorageEventId,
-    StorageHealth, StorageHealthStatus, StoredEvent, StoredEventState,
+    QuotaStatus, RecoveryReport, RejectRequest, ReleaseClaimRequest, RetentionReport,
+    StorageBackendKind, StorageConfig, StorageDiagnostics, StorageEventId, StorageHealth,
+    StorageHealthStatus, StoredEvent, StoredEventState,
 };
 
 #[cfg(test)]
@@ -108,21 +108,21 @@ fn parse_event_state(s: &str) -> Result<StoredEventState, String> {
     }
 }
 
-const SELECT_COLS: &str = " \
-
-    storage_id, message_id, content_fingerprint, envelope_fingerprint, \
-    session_id, game_id, sequence_number, sequence_scope, \
-    state, attempt_count, created_at, persisted_at, \
-    last_attempt_at, acknowledged_at, rejected_at, \
-    dead_lettered_at, discarded_at, next_attempt_at, \
-    lease_owner, lease_expires_at, last_error_code, \
-    last_error_message, canonical_envelope";
+const SELECT_COLS: &str = concat!(
+    " ",
+    "storage_id, message_id, content_fingerprint, envelope_fingerprint, ",
+    "session_id, game_id, sequence_number, sequence_scope, ",
+    "state, attempt_count, created_at, persisted_at, ",
+    "last_attempt_at, acknowledged_at, rejected_at, ",
+    "dead_lettered_at, discarded_at, next_attempt_at, ",
+    "lease_owner, lease_expires_at, last_error_code, ",
+    "last_error_message, canonical_envelope",
+);
 
 fn read_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredEvent> {
     let storage_id_raw: i64 = row.get("storage_id")?;
     let state_str: String = row.get("state")?;
-    let state = parse_event_state(&state_str)
-        .map_err(rusqlite::Error::InvalidParameterName)?;
+    let state = parse_event_state(&state_str).map_err(rusqlite::Error::InvalidParameterName)?;
 
     Ok(StoredEvent {
         storage_id: StorageEventId(storage_id_raw as u64),
@@ -145,15 +145,11 @@ fn read_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredEvent> {
         acknowledged_at: row
             .get::<_, Option<i64>>("acknowledged_at")?
             .map(|v| v as u64),
-        rejected_at: row
-            .get::<_, Option<i64>>("rejected_at")?
-            .map(|v| v as u64),
+        rejected_at: row.get::<_, Option<i64>>("rejected_at")?.map(|v| v as u64),
         dead_lettered_at: row
             .get::<_, Option<i64>>("dead_lettered_at")?
             .map(|v| v as u64),
-        discarded_at: row
-            .get::<_, Option<i64>>("discarded_at")?
-            .map(|v| v as u64),
+        discarded_at: row.get::<_, Option<i64>>("discarded_at")?.map(|v| v as u64),
         next_attempt_at: row
             .get::<_, Option<i64>>("next_attempt_at")?
             .map(|v| v as u64),
@@ -212,13 +208,11 @@ impl SqliteEventJournal {
         config: StorageConfig,
         clock: Arc<dyn StorageClock>,
     ) -> Result<Self, StorageError> {
-        conn.execute_batch(
-            "PRAGMA journal_mode=WAL; \
-
-             PRAGMA busy_timeout=5000; \
-
-             PRAGMA foreign_keys=ON;",
-        )
+        conn.execute_batch(concat!(
+            "PRAGMA journal_mode=WAL; ",
+            "PRAGMA busy_timeout=5000; ",
+            "PRAGMA foreign_keys=ON;",
+        ))
         .map_err(|e| StorageError::db_open_failure(format!("pragma setup: {e}")))?;
 
         let journal = Self {
@@ -245,16 +239,13 @@ impl SqliteEventJournal {
     // ── migrations ──────────────────────────────────────────────────────
 
     fn run_migrations(&self, conn: &Connection) -> Result<(), StorageError> {
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS sdk_storage_metadata (\
-                key TEXT PRIMARY KEY NOT NULL, \
-
-                value TEXT NOT NULL, \
-
-                updated_at INTEGER NOT NULL DEFAULT 0 \
-
-            );",
-        )
+        conn.execute_batch(concat!(
+            "CREATE TABLE IF NOT EXISTS sdk_storage_metadata (",
+            "key TEXT PRIMARY KEY NOT NULL, ",
+            "value TEXT NOT NULL, ",
+            "updated_at INTEGER NOT NULL DEFAULT 0 ",
+            ");",
+        ))
         .map_err(|e| StorageError::migration_failure(format!("metadata table: {e}")))?;
 
         let current = self.check_schema_version(conn)?;
@@ -275,16 +266,20 @@ impl SqliteEventJournal {
                 .map_err(|e| StorageError::migration_failure(format!("v1: {e}")))?;
 
             tx.execute(
-                "INSERT INTO sdk_storage_migrations (version, name, checksum, applied_at) \
-                 VALUES (?1, ?2, ?3, ?4)",
+                concat!(
+                    "INSERT INTO sdk_storage_migrations (version, name, checksum, applied_at) ",
+                    "VALUES (?1, ?2, ?3, ?4)",
+                ),
                 params![1_i32, MIGRATION_V1_NAME, checksum, now as i64],
             )
             .map_err(|e| StorageError::migration_failure(format!("record v1: {e}")))?;
         }
 
         tx.execute(
-            "INSERT OR REPLACE INTO sdk_storage_metadata (key, value, updated_at) \
-             VALUES ('schema_version', ?1, ?2)",
+            concat!(
+                "INSERT OR REPLACE INTO sdk_storage_metadata (key, value, updated_at) ",
+                "VALUES ('schema_version', ?1, ?2)",
+            ),
             params![SCHEMA_VERSION.to_string(), self.clock.now_ms() as i64],
         )
         .map_err(|e| StorageError::migration_failure(format!("set version: {e}")))?;
@@ -298,8 +293,10 @@ impl SqliteEventJournal {
     fn check_schema_version(&self, conn: &Connection) -> Result<u32, StorageError> {
         let version: i64 = conn
             .query_row(
-                "SELECT CAST(value AS INTEGER) FROM sdk_storage_metadata \
-                 WHERE key = 'schema_version'",
+                concat!(
+                    "SELECT CAST(value AS INTEGER) FROM sdk_storage_metadata ",
+                    "WHERE key = 'schema_version'",
+                ),
                 [],
                 |row| row.get(0),
             )
@@ -346,8 +343,10 @@ impl SqliteEventJournal {
         if let Some(max) = self.config.max_database_bytes {
             let current: i64 = conn
                 .query_row(
-                    "SELECT COALESCE(SUM(LENGTH(canonical_envelope)), 0) \
-                     FROM sdk_event_journal",
+                    concat!(
+                        "SELECT COALESCE(SUM(LENGTH(canonical_envelope)), 0) ",
+                        "FROM sdk_event_journal",
+                    ),
                     [],
                     |row| row.get(0),
                 )
@@ -379,16 +378,14 @@ impl SqliteEventJournal {
         let ts = now_ms as i64;
 
         conn.execute(
-            "INSERT INTO sdk_event_journal (\
-                message_id, content_fingerprint, envelope_fingerprint, \
-
-                session_id, game_id, sequence_number, sequence_scope, \
-
-                state, attempt_count, created_at, persisted_at, \
-
-                canonical_envelope \
-
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', 0, ?8, ?8, ?9)",
+            concat!(
+                "INSERT INTO sdk_event_journal (",
+                "message_id, content_fingerprint, envelope_fingerprint, ",
+                "session_id, game_id, sequence_number, sequence_scope, ",
+                "state, attempt_count, created_at, persisted_at, ",
+                "canonical_envelope ",
+                ") VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', 0, ?8, ?8, ?9)",
+            ),
             params![
                 message_id,
                 content_fingerprint,
@@ -404,9 +401,7 @@ impl SqliteEventJournal {
         .map_err(|e| {
             let msg = e.to_string();
             if msg.contains("UNIQUE constraint failed") {
-                StorageError::duplicate_message(format!(
-                    "message_id '{message_id}' already exists"
-                ))
+                StorageError::duplicate_message(format!("message_id '{message_id}' already exists"))
             } else {
                 map_sqlite_err(e)
             }
@@ -483,8 +478,10 @@ impl SqliteEventJournal {
     fn total_envelope_bytes(conn: &Connection) -> Result<u64, StorageError> {
         let total: i64 = conn
             .query_row(
-                "SELECT COALESCE(SUM(LENGTH(canonical_envelope)), 0) \
-                 FROM sdk_event_journal",
+                concat!(
+                    "SELECT COALESCE(SUM(LENGTH(canonical_envelope)), 0) ",
+                    "FROM sdk_event_journal",
+                ),
                 [],
                 |row| row.get(0),
             )
@@ -499,8 +496,10 @@ impl SqliteEventJournal {
     ) -> Result<Option<u64>, StorageError> {
         let result: Option<i64> = conn
             .query_row(
-                "SELECT MIN(persisted_at) FROM sdk_event_journal \
-                 WHERE state = 'pending'",
+                concat!(
+                    "SELECT MIN(persisted_at) FROM sdk_event_journal ",
+                    "WHERE state = 'pending'",
+                ),
                 [],
                 |row| row.get(0),
             )
@@ -508,17 +507,15 @@ impl SqliteEventJournal {
         Ok(result.map(|oldest| now_ms.saturating_sub(oldest as u64)))
     }
 
-    fn expired_claims_count(
-        &self,
-        conn: &Connection,
-        now_ms: u64,
-    ) -> Result<u64, StorageError> {
+    fn expired_claims_count(&self, conn: &Connection, now_ms: u64) -> Result<u64, StorageError> {
         let count: i64 = conn
             .query_row(
-                "SELECT COUNT(*) FROM sdk_event_journal \
-                 WHERE state = 'claimed' \
-                   AND lease_expires_at IS NOT NULL \
-                   AND lease_expires_at < ?1",
+                concat!(
+                    "SELECT COUNT(*) FROM sdk_event_journal ",
+                    "WHERE state = 'claimed' ",
+                    "AND lease_expires_at IS NOT NULL ",
+                    "AND lease_expires_at < ?1",
+                ),
                 params![now_ms as i64],
                 |row| row.get(0),
             )
@@ -531,10 +528,7 @@ impl SqliteEventJournal {
         let total = Self::total_envelope_bytes(conn)?;
 
         let quota_bytes = self.config.max_database_bytes;
-        let quota_pressure = self
-            .config
-            .max_database_bytes
-            .is_some_and(|q| total >= q)
+        let quota_pressure = self.config.max_database_bytes.is_some_and(|q| total >= q)
             || self
                 .config
                 .max_pending_events
@@ -573,11 +567,9 @@ impl SqliteEventJournal {
         }
 
         let total: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM sdk_event_journal",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT COUNT(*) FROM sdk_event_journal", [], |row| {
+                row.get(0)
+            })
             .map_err(map_sqlite_err)?;
 
         let counts = Self::count_by_state_inner(&conn)?;
@@ -663,7 +655,10 @@ impl EventJournal for SqliteEventJournal {
         now_ms: u64,
     ) -> Result<Vec<StoredEvent>, StorageError> {
         if let Some(max) = self.config.max_batch_bytes {
-            let total: u64 = batch.iter().map(|r| r.canonical_envelope.len() as u64).sum();
+            let total: u64 = batch
+                .iter()
+                .map(|r| r.canonical_envelope.len() as u64)
+                .sum();
             if total > max {
                 return Err(StorageError::batch_too_large(format!(
                     "batch envelope bytes {total} exceeds limit {max}"
@@ -697,7 +692,10 @@ impl EventJournal for SqliteEventJournal {
 
         self.enforce_pending_quota(&conn)?;
 
-        let batch_bytes: u64 = batch.iter().map(|r| r.canonical_envelope.len() as u64).sum();
+        let batch_bytes: u64 = batch
+            .iter()
+            .map(|r| r.canonical_envelope.len() as u64)
+            .sum();
         self.enforce_database_bytes(&conn, batch_bytes)?;
 
         let tx = conn
@@ -754,14 +752,15 @@ impl EventJournal for SqliteEventJournal {
         let conn = self.lock()?;
 
         // Step 1: Find eligible pending event IDs.
-        let select_sql = " \
-
-            SELECT storage_id, LENGTH(canonical_envelope) as env_len \
-            FROM sdk_event_journal \
-            WHERE state = 'pending' \
-              AND (next_attempt_at IS NULL OR next_attempt_at <= ?1) \
-            ORDER BY sequence_number ASC NULLS LAST, persisted_at ASC, storage_id ASC \
-            LIMIT ?2";
+        let select_sql = concat!(
+            " ",
+            "SELECT storage_id, LENGTH(canonical_envelope) as env_len ",
+            "FROM sdk_event_journal ",
+            "WHERE state = 'pending' ",
+            "AND (next_attempt_at IS NULL OR next_attempt_at <= ?1) ",
+            "ORDER BY sequence_number ASC NULLS LAST, persisted_at ASC, storage_id ASC ",
+            "LIMIT ?2",
+        );
 
         let candidates: Vec<(i64, u64)> = {
             let mut stmt = conn.prepare(select_sql).map_err(map_sqlite_err)?;
@@ -809,18 +808,15 @@ impl EventJournal for SqliteEventJournal {
             .join(",");
 
         let update_sql = format!(
-            "UPDATE sdk_event_journal \
-             SET state = 'claimed', \
-
-                 attempt_count = attempt_count + 1, \
-
-                 last_attempt_at = ?{na}, \
-
-                 lease_owner = ?{no}, \
-
-                 lease_expires_at = ?{ne} \
-
-             WHERE storage_id IN ({ph})",
+            concat!(
+                "UPDATE sdk_event_journal ",
+                "SET state = 'claimed', ",
+                "attempt_count = attempt_count + 1, ",
+                "last_attempt_at = ?{na}, ",
+                "lease_owner = ?{no}, ",
+                "lease_expires_at = ?{ne} ",
+                "WHERE storage_id IN ({ph})",
+            ),
             na = selected_ids.len() + 1,
             no = selected_ids.len() + 2,
             ne = selected_ids.len() + 3,
@@ -854,9 +850,7 @@ impl EventJournal for SqliteEventJournal {
         let select_refs: Vec<&dyn rusqlite::types::ToSql> =
             select_params.iter().map(|p| p.as_ref()).collect();
 
-        let mut stmt = conn
-            .prepare(&select_event_sql)
-            .map_err(map_sqlite_err)?;
+        let mut stmt = conn.prepare(&select_event_sql).map_err(map_sqlite_err)?;
 
         let events: Vec<StoredEvent> = stmt
             .query_map(select_refs.as_slice(), read_event)
@@ -902,16 +896,14 @@ impl EventJournal for SqliteEventJournal {
         transition::validate_transition(ev.state, StoredEventState::Acknowledged)?;
 
         tx.execute(
-            "UPDATE sdk_event_journal \
-             SET state = 'acknowledged', \
-
-                 acknowledged_at = ?1, \
-
-                 lease_owner = NULL, \
-
-                 lease_expires_at = NULL \
-
-             WHERE storage_id = ?2",
+            concat!(
+                "UPDATE sdk_event_journal ",
+                "SET state = 'acknowledged', ",
+                "acknowledged_at = ?1, ",
+                "lease_owner = NULL, ",
+                "lease_expires_at = NULL ",
+                "WHERE storage_id = ?2",
+            ),
             params![request.now_ms as i64, request.storage_id.0 as i64],
         )
         .map_err(map_sqlite_err)?;
@@ -953,20 +945,16 @@ impl EventJournal for SqliteEventJournal {
         transition::validate_transition(ev.state, StoredEventState::Rejected)?;
 
         tx.execute(
-            "UPDATE sdk_event_journal \
-             SET state = 'rejected', \
-
-                 rejected_at = ?1, \
-
-                 last_error_code = ?2, \
-
-                 last_error_message = ?3, \
-
-                 lease_owner = NULL, \
-
-                 lease_expires_at = NULL \
-
-             WHERE storage_id = ?4",
+            concat!(
+                "UPDATE sdk_event_journal ",
+                "SET state = 'rejected', ",
+                "rejected_at = ?1, ",
+                "last_error_code = ?2, ",
+                "last_error_message = ?3, ",
+                "lease_owner = NULL, ",
+                "lease_expires_at = NULL ",
+                "WHERE storage_id = ?4",
+            ),
             params![
                 request.now_ms as i64,
                 request.error_code,
@@ -1011,30 +999,27 @@ impl EventJournal for SqliteEventJournal {
         if request.reschedule {
             transition::validate_transition(ev.state, StoredEventState::Pending)?;
             tx.execute(
-                "UPDATE sdk_event_journal \
-                 SET state = 'pending', \
-
-                     lease_owner = NULL, \
-
-                     lease_expires_at = NULL \
-
-                 WHERE storage_id = ?1",
+                concat!(
+                    "UPDATE sdk_event_journal ",
+                    "SET state = 'pending', ",
+                    "lease_owner = NULL, ",
+                    "lease_expires_at = NULL ",
+                    "WHERE storage_id = ?1",
+                ),
                 params![request.storage_id.0 as i64],
             )
             .map_err(map_sqlite_err)?;
         } else {
             transition::validate_transition(ev.state, StoredEventState::DeadLetter)?;
             tx.execute(
-                "UPDATE sdk_event_journal \
-                 SET state = 'dead_letter', \
-
-                     dead_lettered_at = ?1, \
-
-                     lease_owner = NULL, \
-
-                     lease_expires_at = NULL \
-
-                 WHERE storage_id = ?2",
+                concat!(
+                    "UPDATE sdk_event_journal ",
+                    "SET state = 'dead_letter', ",
+                    "dead_lettered_at = ?1, ",
+                    "lease_owner = NULL, ",
+                    "lease_expires_at = NULL ",
+                    "WHERE storage_id = ?2",
+                ),
                 params![request.now_ms as i64, request.storage_id.0 as i64],
             )
             .map_err(map_sqlite_err)?;
@@ -1062,12 +1047,12 @@ impl EventJournal for SqliteEventJournal {
 
         let expired_ids: Vec<i64> = {
             let mut stmt = tx
-                .prepare(
-                    "SELECT storage_id FROM sdk_event_journal \
-                     WHERE state = 'claimed' \
-                       AND lease_expires_at IS NOT NULL \
-                       AND lease_expires_at < ?1",
-                )
+                .prepare(concat!(
+                    "SELECT storage_id FROM sdk_event_journal ",
+                    "WHERE state = 'claimed' ",
+                    "AND lease_expires_at IS NOT NULL ",
+                    "AND lease_expires_at < ?1",
+                ))
                 .map_err(map_sqlite_err)?;
             let rows = stmt
                 .query_map(params![now_ms as i64], |row| row.get::<_, i64>(0))
@@ -1086,14 +1071,13 @@ impl EventJournal for SqliteEventJournal {
                 .join(",");
 
             let sql = format!(
-                "UPDATE sdk_event_journal \
-                 SET state = 'pending', \
-
-                     lease_owner = NULL, \
-
-                     lease_expires_at = NULL \
-
-                 WHERE storage_id IN ({ph})",
+                concat!(
+                    "UPDATE sdk_event_journal ",
+                    "SET state = 'pending', ",
+                    "lease_owner = NULL, ",
+                    "lease_expires_at = NULL ",
+                    "WHERE storage_id IN ({ph})",
+                ),
                 ph = &placeholders,
             );
 
@@ -1148,20 +1132,16 @@ impl EventJournal for SqliteEventJournal {
         transition::validate_transition(from, StoredEventState::DeadLetter)?;
 
         tx.execute(
-            "UPDATE sdk_event_journal \
-             SET state = 'dead_letter', \
-
-                 dead_lettered_at = ?1, \
-
-                 last_error_code = ?2, \
-
-                 last_error_message = ?3, \
-
-                 lease_owner = NULL, \
-
-                 lease_expires_at = NULL \
-
-             WHERE storage_id = ?4",
+            concat!(
+                "UPDATE sdk_event_journal ",
+                "SET state = 'dead_letter', ",
+                "dead_lettered_at = ?1, ",
+                "last_error_code = ?2, ",
+                "last_error_message = ?3, ",
+                "lease_owner = NULL, ",
+                "lease_expires_at = NULL ",
+                "WHERE storage_id = ?4",
+            ),
             params![
                 now_ms as i64,
                 error_code,
@@ -1200,12 +1180,12 @@ impl EventJournal for SqliteEventJournal {
         transition::validate_transition(from, StoredEventState::Discarded)?;
 
         tx.execute(
-            "UPDATE sdk_event_journal \
-             SET state = 'discarded', \
-
-                 discarded_at = ?1 \
-
-             WHERE storage_id = ?2",
+            concat!(
+                "UPDATE sdk_event_journal ",
+                "SET state = 'discarded', ",
+                "discarded_at = ?1 ",
+                "WHERE storage_id = ?2",
+            ),
             params![now_ms as i64, storage_id.0 as i64],
         )
         .map_err(map_sqlite_err)?;
@@ -1250,18 +1230,15 @@ impl EventJournal for SqliteEventJournal {
         transition::validate_transition(ev.state, StoredEventState::Pending)?;
 
         tx.execute(
-            "UPDATE sdk_event_journal \
-             SET state = 'pending', \
-
-                 persisted_at = ?1, \
-
-                 dead_lettered_at = NULL, \
-
-                 lease_owner = NULL, \
-
-                 lease_expires_at = NULL \
-
-             WHERE storage_id = ?2",
+            concat!(
+                "UPDATE sdk_event_journal ",
+                "SET state = 'pending', ",
+                "persisted_at = ?1, ",
+                "dead_lettered_at = NULL, ",
+                "lease_owner = NULL, ",
+                "lease_expires_at = NULL ",
+                "WHERE storage_id = ?2",
+            ),
             params![now_ms as i64, storage_id.0 as i64],
         )
         .map_err(map_sqlite_err)?;
@@ -1316,10 +1293,10 @@ impl EventJournal for SqliteEventJournal {
             .unchecked_transaction()
             .map_err(|e| StorageError::transaction_failure(format!("begin: {e}")))?;
 
-        let mut sql = String::from(
-            "SELECT storage_id, state FROM sdk_event_journal \
-             WHERE state IN ('discarded', 'dead_letter')",
-        );
+        let mut sql = String::from(concat!(
+            "SELECT storage_id, state FROM sdk_event_journal ",
+            "WHERE state IN ('discarded', 'dead_letter')",
+        ));
         let mut bind_values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
 
         if let Some(max_age) = max_age_ms {
@@ -1410,18 +1387,17 @@ impl EventJournal for SqliteEventJournal {
         let bytes_before = Self::total_envelope_bytes(&conn)?;
 
         let retention = if dry_run {
-            let mut eligible_sql = String::from(
-                "SELECT state, COUNT(*) FROM sdk_event_journal \
-                 WHERE state IN ('discarded', 'dead_letter')",
-            );
+            let mut eligible_sql = String::from(concat!(
+                "SELECT state, COUNT(*) FROM sdk_event_journal ",
+                "WHERE state IN ('discarded', 'dead_letter')",
+            ));
             let mut bind_values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
 
             if let Some(days) = self.config.dead_letter_retention_days {
                 let max_age_ms = u64::from(days) * 86_400_000;
                 let cutoff = now_ms.saturating_sub(max_age_ms);
                 bind_values.push(Box::new(cutoff as i64));
-                eligible_sql
-                    .push_str(&format!(" AND persisted_at <= ?{}", bind_values.len()));
+                eligible_sql.push_str(&format!(" AND persisted_at <= ?{}", bind_values.len()));
             }
 
             eligible_sql.push_str(" GROUP BY state");
@@ -1429,9 +1405,7 @@ impl EventJournal for SqliteEventJournal {
             let param_refs: Vec<&dyn rusqlite::types::ToSql> =
                 bind_values.iter().map(|p| p.as_ref()).collect();
 
-            let mut stmt = conn
-                .prepare(&eligible_sql)
-                .map_err(map_sqlite_err)?;
+            let mut stmt = conn.prepare(&eligible_sql).map_err(map_sqlite_err)?;
 
             let mut ack = 0u64;
             let mut rej = 0u64;
@@ -1643,7 +1617,17 @@ mod tests {
 
         append_sample(&journal, "dup", 1_000_000);
         let err = journal
-            .append("dup", &sample_envelope(), "cfp", "efp", None, None, None, None, 1_000_001)
+            .append(
+                "dup",
+                &sample_envelope(),
+                "cfp",
+                "efp",
+                None,
+                None,
+                None,
+                None,
+                1_000_001,
+            )
             .unwrap_err();
         assert_eq!(err.code(), "MBX-STORAGE-008");
     }
@@ -2020,7 +2004,12 @@ mod tests {
         // Phase 1: Create journal, append events, claim them.
         {
             let clock = Arc::new(ManualStorageClock::new(1_000_000));
-            let journal = SqliteEventJournal::open(&path, config.clone(), Arc::clone(&clock) as Arc<dyn StorageClock>).unwrap();
+            let journal = SqliteEventJournal::open(
+                &path,
+                config.clone(),
+                Arc::clone(&clock) as Arc<dyn StorageClock>,
+            )
+            .unwrap();
             append_sample(&journal, "cr-1", 1_000_000);
             append_sample(&journal, "cr-2", 1_000_001);
             let claim = journal
@@ -2039,7 +2028,12 @@ mod tests {
         // Phase 2: Reopen, advance clock past lease, recover.
         {
             let clock = Arc::new(ManualStorageClock::new(1_000_000));
-            let journal = SqliteEventJournal::open(&path, config.clone(), Arc::clone(&clock) as Arc<dyn StorageClock>).unwrap();
+            let journal = SqliteEventJournal::open(
+                &path,
+                config.clone(),
+                Arc::clone(&clock) as Arc<dyn StorageClock>,
+            )
+            .unwrap();
 
             // Events should still be claimed.
             let counts = journal.quota_status().unwrap();

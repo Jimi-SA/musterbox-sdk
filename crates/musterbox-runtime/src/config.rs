@@ -3,7 +3,9 @@
 use std::time::Duration;
 
 /// Runtime execution mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum RuntimeMode {
     /// Background threads owned by the runtime.
@@ -14,7 +16,9 @@ pub enum RuntimeMode {
 }
 
 /// Panic handling policy for runtime workers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+)]
 #[serde(rename_all = "kebab-case")]
 pub enum PanicPolicy {
     /// Contain panic and report as error; worker may be restarted.
@@ -25,7 +29,9 @@ pub enum PanicPolicy {
 }
 
 /// Diagnostic verbosity level.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum DiagnosticLevel {
     Off,

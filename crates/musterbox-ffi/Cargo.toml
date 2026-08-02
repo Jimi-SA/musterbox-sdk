@@ -8,8 +8,16 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "allow"
+
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
 
 [dependencies]
-musterbox-core = { path = "../musterbox-core" }
+musterbox-sdk = { version = "0.1", path = "../musterbox-sdk" }
+musterbox-protocol = { version = "0.1", path = "../musterbox-protocol" }
+
+libc = "0.2"
+serde_json = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }

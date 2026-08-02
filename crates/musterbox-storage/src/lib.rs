@@ -56,25 +56,25 @@
 )]
 
 pub mod error;
-pub mod model;
-pub mod transition;
 pub mod journal;
-pub mod retry;
 pub mod memory;
+pub mod model;
+pub mod retry;
+pub mod transition;
 
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
 
 // Re-exports
 pub use error::StorageError;
-pub use model::*;
-pub use transition::{validate_transition, is_valid_transition};
 pub use journal::{
-    EventJournal, AppendRequest, StorageClock, SystemClock, ManualStorageClock,
-    StoragePathProvider, ExplicitPathProvider, TempPathProvider, InMemoryPathProvider,
+    AppendRequest, EventJournal, ExplicitPathProvider, InMemoryPathProvider, ManualStorageClock,
+    StorageClock, StoragePathProvider, SystemClock, TempPathProvider,
 };
 pub use memory::MemoryEventJournal;
-pub use retry::{RetrySchedule, ExponentialBackoff, LinearBackoff, FixedInterval, NoRetry};
+pub use model::*;
+pub use retry::{ExponentialBackoff, FixedInterval, LinearBackoff, NoRetry, RetrySchedule};
+pub use transition::{is_valid_transition, validate_transition};
 
 #[cfg(feature = "sqlite")]
 pub use sqlite::SqliteEventJournal;

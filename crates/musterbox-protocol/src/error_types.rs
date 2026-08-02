@@ -1,7 +1,7 @@
 //! Protocol error types — categories, codes, severity, and retry directives.
 
-use std::fmt;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 /// Error categories for protocol errors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -271,7 +271,9 @@ impl SafeDetails {
     /// Create empty safe details.
     #[must_use]
     pub fn new() -> Self {
-        Self { entries: Vec::new() }
+        Self {
+            entries: Vec::new(),
+        }
     }
 
     /// Add a safe detail entry.

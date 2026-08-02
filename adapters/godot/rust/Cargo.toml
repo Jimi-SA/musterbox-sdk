@@ -1,0 +1,29 @@
+[package]
+name = "musterbox-godot"
+description = "MusterBox SDK Godot 4 adapter — GDExtension binding"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+gdext = { package = "godot", version = "0.5", features = ["api-4-2", "__codegen-full"] }
+musterbox-sdk = { path = "../../../crates/musterbox-sdk" }
+musterbox-config = { path = "../../../crates/musterbox-config" }
+musterbox-ffi = { path = "../../../crates/musterbox-ffi" }
+musterbox-runtime = { path = "../../../crates/musterbox-runtime" }
+reqwest = { workspace = true, features = ["blocking"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "time", "rt"] }
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"

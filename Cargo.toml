@@ -11,6 +11,14 @@ members = [
     "crates/musterbox-cli",
     "xtask",
     "crates/musterbox-config",
+    "crates/musterbox-transport",
+    "crates/musterbox-session",
+    "crates/musterbox-event-plane",
+    "crates/musterbox-sdk",
+    "crates/musterbox-diagnostics",
+    "crates/musterbox-certification",
+    "crates/musterbox-e2e",
+    "adapters/godot/rust",
 ]
 
 [workspace.package]
@@ -32,6 +40,11 @@ clap = { version = "4", features = ["derive"] }
 toml = "1"
 sha2 = "0.10"
 proptest = "1"
+rand = "0.8"
+tokio = { version = "1", features = ["sync", "time", "net", "rt", "macros", "process"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tracing = { version = "0.1", features = ["attributes"] }
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }

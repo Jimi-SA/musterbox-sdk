@@ -80,6 +80,28 @@ The following must **never** be implemented inside the SDK:
 - Financial truth
 - Identity truth
 
+## 4.1 Strictly Forbidden Actions
+
+These actions are **permanently forbidden** in the SDK's public API and any
+wallet-facing module (see ADR-077 and ADR-078). The static boundary tests in
+`crates/musterbox-e2e/tests/boundary_enforcement.rs` fail the build if any of
+them appear in the product SDK source.
+
+1. **Local transaction construction or signing.** The SDK MUST NOT build,
+   serialize, or sign a Solana `Transaction` (no `Keypair`, no `partial_sign`,
+   no transaction bytes). The backend's MPC infrastructure owns all transaction
+   objects; the SDK only carries transaction *metadata* and *status*.
+2. **Seed phrase / mnemonic handling.** The SDK MUST NOT generate, store,
+   transmit, or display a seed phrase, mnemonic, or local keypair. MPC-only.
+3. **Tournament / match resolution.** The SDK MUST NOT construct brackets,
+   resolve match outcomes, or distribute prizes. It sends gameplay *events* and
+   relays backend-dictated *outcomes* only.
+4. **PIN validation.** The SDK MUST NOT validate, retain, or log a user PIN.
+   It only triggers the backend's secure PIN-verification flow and forwards the
+   verification request.
+5. **Local financial state machines.** The SDK MUST NOT maintain local state
+   that settles, refunds, or pays out anything.
+
 ## 5. Trust Boundaries
 
 | Boundary | Trust Level |

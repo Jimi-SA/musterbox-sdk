@@ -59,7 +59,10 @@ impl MemoryEventJournal {
 
     fn total_bytes(&self) -> u64 {
         let events = self.events.read().unwrap_or_else(|e| e.into_inner());
-        events.values().map(|e| e.canonical_envelope.len() as u64).sum()
+        events
+            .values()
+            .map(|e| e.canonical_envelope.len() as u64)
+            .sum()
     }
 
     fn oldest_pending_age_ms(&self) -> Option<u64> {
@@ -77,10 +80,7 @@ impl MemoryEventJournal {
         events
             .values()
             .filter(|e| e.state == StoredEventState::Claimed)
-            .filter(|e| {
-                e.lease_expires_at
-                    .is_some_and(|exp| exp < now_ms)
-            })
+            .filter(|e| e.lease_expires_at.is_some_and(|exp| exp < now_ms))
             .count() as u64
     }
 
@@ -128,7 +128,10 @@ impl MemoryEventJournal {
                     )));
                 }
             }
-            let total = events.values().map(|e| e.canonical_envelope.len() as u64).sum::<u64>();
+            let total = events
+                .values()
+                .map(|e| e.canonical_envelope.len() as u64)
+                .sum::<u64>();
             if let Some(max) = self.config.max_database_bytes {
                 if total + (canonical_envelope.len() as u64) > max {
                     return Err(StorageError::quota_exceeded(format!(
@@ -175,7 +178,10 @@ impl MemoryEventJournal {
 
 impl Default for MemoryEventJournal {
     fn default() -> Self {
-        Self::new(StorageConfig::default(), Arc::new(crate::journal::SystemClock))
+        Self::new(
+            StorageConfig::default(),
+            Arc::new(crate::journal::SystemClock),
+        )
     }
 }
 
@@ -293,10 +299,7 @@ impl EventJournal for MemoryEventJournal {
         Ok(results)
     }
 
-    fn claim_pending(
-        &self,
-        request: ClaimRequest,
-    ) -> Result<ClaimedBatch, StorageError> {
+    fn claim_pending(&self, request: ClaimRequest) -> Result<ClaimedBatch, StorageError> {
         let now = self.now_ms();
         let lease_duration = request.lease_duration_secs;
         let lease_expires = now.saturating_add(lease_duration.saturating_mul(1000));
@@ -306,10 +309,7 @@ impl EventJournal for MemoryEventJournal {
         let mut candidates: Vec<u64> = events
             .iter()
             .filter(|(_, e)| transition::is_claimable(e.state))
-            .filter(|(_, e)| {
-                e.next_attempt_at
-                    .is_none_or(|t| t <= now)
-            })
+            .filter(|(_, e)| e.next_attempt_at.is_none_or(|t| t <= now))
             .map(|(&id, _)| id)
             .collect();
 
@@ -355,10 +355,7 @@ impl EventJournal for MemoryEventJournal {
         })
     }
 
-    fn acknowledge(
-        &self,
-        request: AcknowledgeRequest,
-    ) -> Result<(), StorageError> {
+    fn acknowledge(&self, request: AcknowledgeRequest) -> Result<(), StorageError> {
         let mut events = self.events.write().unwrap_or_else(|e| e.into_inner());
         let ev = events
             .get_mut(&request.storage_id.0)
@@ -379,10 +376,7 @@ impl EventJournal for MemoryEventJournal {
         Ok(())
     }
 
-    fn reject(
-        &self,
-        request: RejectRequest,
-    ) -> Result<(), StorageError> {
+    fn reject(&self, request: RejectRequest) -> Result<(), StorageError> {
         let mut events = self.events.write().unwrap_or_else(|e| e.into_inner());
         let ev = events
             .get_mut(&request.storage_id.0)
@@ -407,10 +401,7 @@ impl EventJournal for MemoryEventJournal {
         Ok(())
     }
 
-    fn release_claim(
-        &self,
-        request: ReleaseClaimRequest,
-    ) -> Result<(), StorageError> {
+    fn release_claim(&self, request: ReleaseClaimRequest) -> Result<(), StorageError> {
         let mut events = self.events.write().unwrap_or_else(|e| e.into_inner());
         let ev = events
             .get_mut(&request.storage_id.0)
@@ -438,19 +429,13 @@ impl EventJournal for MemoryEventJournal {
         Ok(())
     }
 
-    fn recover_expired_claims(
-        &self,
-        now_ms: u64,
-    ) -> Result<RecoveryReport, StorageError> {
+    fn recover_expired_claims(&self, now_ms: u64) -> Result<RecoveryReport, StorageError> {
         let mut events = self.events.write().unwrap_or_else(|e| e.into_inner());
 
         let expired_ids: Vec<u64> = events
             .iter()
             .filter(|(_, e)| e.state == StoredEventState::Claimed)
-            .filter(|(_, e)| {
-                e.lease_expires_at
-                    .is_some_and(|exp| exp < now_ms)
-            })
+            .filter(|(_, e)| e.lease_expires_at.is_some_and(|exp| exp < now_ms))
             .map(|(&id, _)| id)
             .collect();
 
@@ -500,11 +485,7 @@ impl EventJournal for MemoryEventJournal {
         Ok(())
     }
 
-    fn discard(
-        &self,
-        storage_id: StorageEventId,
-        now_ms: u64,
-    ) -> Result<(), StorageError> {
+    fn discard(&self, storage_id: StorageEventId, now_ms: u64) -> Result<(), StorageError> {
         let mut events = self.events.write().unwrap_or_else(|e| e.into_inner());
         let ev = events
             .get_mut(&storage_id.0)
@@ -544,10 +525,7 @@ impl EventJournal for MemoryEventJournal {
         Ok(())
     }
 
-    fn get_event(
-        &self,
-        storage_id: StorageEventId,
-    ) -> Result<Option<StoredEvent>, StorageError> {
+    fn get_event(&self, storage_id: StorageEventId) -> Result<Option<StoredEvent>, StorageError> {
         let events = self.events.read().unwrap_or_else(|e| e.into_inner());
         Ok(events.get(&storage_id.0).cloned())
     }
@@ -620,11 +598,7 @@ impl EventJournal for MemoryEventJournal {
         })
     }
 
-    fn compact(
-        &self,
-        now_ms: u64,
-        dry_run: bool,
-    ) -> Result<CompactionReport, StorageError> {
+    fn compact(&self, now_ms: u64, dry_run: bool) -> Result<CompactionReport, StorageError> {
         let bytes_before = self.total_bytes();
         let retention = if dry_run {
             let snapshot: Vec<_> = {
@@ -739,10 +713,7 @@ impl EventJournal for MemoryEventJournal {
         let total = self.total_bytes();
 
         let quota_bytes = self.config.max_database_bytes;
-        let quota_pressure = self
-            .config
-            .max_database_bytes
-            .is_some_and(|q| total >= q)
+        let quota_pressure = self.config.max_database_bytes.is_some_and(|q| total >= q)
             || self
                 .config
                 .max_pending_events
@@ -774,7 +745,10 @@ mod tests {
 
     fn make_journal() -> (MemoryEventJournal, Arc<ManualStorageClock>) {
         let clock = Arc::new(ManualStorageClock::new(1_000_000));
-        let journal = MemoryEventJournal::new(StorageConfig::default(), Arc::clone(&clock) as Arc<dyn StorageClock>);
+        let journal = MemoryEventJournal::new(
+            StorageConfig::default(),
+            Arc::clone(&clock) as Arc<dyn StorageClock>,
+        );
         (journal, clock)
     }
 
@@ -874,10 +848,7 @@ mod tests {
         ];
         let err = journal.append_batch(batch, 1_000_000).unwrap_err();
         assert_eq!(err.code(), "MBX-STORAGE-008");
-        assert!(journal
-            .get_event_by_message_id("new-1")
-            .unwrap()
-            .is_none());
+        assert!(journal.get_event_by_message_id("new-1").unwrap().is_none());
     }
 
     #[test]
@@ -885,7 +856,17 @@ mod tests {
         let (journal, _clock) = make_journal();
         append_sample(&journal, "dup", 1_000_000);
         let err = journal
-            .append("dup", &sample_envelope(), "cfp", "efp", None, None, None, None, 1_000_001)
+            .append(
+                "dup",
+                &sample_envelope(),
+                "cfp",
+                "efp",
+                None,
+                None,
+                None,
+                None,
+                1_000_001,
+            )
             .unwrap_err();
         assert_eq!(err.code(), "MBX-STORAGE-008");
     }
@@ -913,7 +894,17 @@ mod tests {
         let (journal, _clock) = make_journal_with_config(config);
         append_sample(&journal, "q1", 1_000_000);
         let err = journal
-            .append("q2", &sample_envelope(), "cfp", "efp", None, None, None, None, 1_000_000)
+            .append(
+                "q2",
+                &sample_envelope(),
+                "cfp",
+                "efp",
+                None,
+                None,
+                None,
+                None,
+                1_000_000,
+            )
             .unwrap_err();
         assert_eq!(err.code(), "MBX-STORAGE-010");
     }
@@ -1260,7 +1251,12 @@ mod tests {
             .unwrap();
 
         journal
-            .requeue_dead_letter(ev.storage_id, "retry: operator decision", "admin", 1_000_100)
+            .requeue_dead_letter(
+                ev.storage_id,
+                "retry: operator decision",
+                "admin",
+                1_000_100,
+            )
             .unwrap();
 
         let ev = journal.get_event(ev.storage_id).unwrap().unwrap();
@@ -1417,7 +1413,12 @@ mod tests {
     #[test]
     fn get_event_by_message_id_not_found() {
         let (journal, _clock) = make_journal();
-        assert!(journal.get_event_by_message_id("missing").unwrap().is_none());
+        assert!(
+            journal
+                .get_event_by_message_id("missing")
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
@@ -1427,18 +1428,16 @@ mod tests {
             ..StorageConfig::default()
         };
         let (journal, _clock) = make_journal_with_config(config);
-        let batch = vec![
-            AppendRequest {
-                message_id: "bt-1".into(),
-                canonical_envelope: sample_envelope(),
-                content_fingerprint: "cfp".into(),
-                envelope_fingerprint: "efp".into(),
-                session_id: None,
-                game_id: None,
-                sequence_number: None,
-                sequence_scope: None,
-            },
-        ];
+        let batch = vec![AppendRequest {
+            message_id: "bt-1".into(),
+            canonical_envelope: sample_envelope(),
+            content_fingerprint: "cfp".into(),
+            envelope_fingerprint: "efp".into(),
+            session_id: None,
+            game_id: None,
+            sequence_number: None,
+            sequence_scope: None,
+        }];
         let err = journal.append_batch(batch, 1_000_000).unwrap_err();
         assert_eq!(err.code(), "MBX-STORAGE-012");
     }
@@ -1534,9 +1533,7 @@ mod tests {
     #[test]
     fn discard_not_found() {
         let (journal, _clock) = make_journal();
-        let err = journal
-            .discard(StorageEventId(999), 1_000_000)
-            .unwrap_err();
+        let err = journal.discard(StorageEventId(999), 1_000_000).unwrap_err();
         assert_eq!(err.code(), "MBX-STORAGE-016");
     }
 

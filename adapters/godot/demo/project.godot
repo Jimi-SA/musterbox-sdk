@@ -1,0 +1,11 @@
+[application]
+config/name = "MusterBox Demo"
+config/description = "MusterBox SDK Godot 4 demo project"
+run/main_scene = "res://main.tscn"
+config/version = "1.0.0"
+
+[rendering]
+renderer/rendering_method = "gl_compatibility"
+
+[autoload]
+MusterBox = "*res://addons/musterbox/musterbox.gd"

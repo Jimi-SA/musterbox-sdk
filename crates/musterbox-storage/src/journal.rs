@@ -3,9 +3,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::error::StorageError;
 use crate::model::{
-    AcknowledgeRequest, ClaimRequest, ClaimedBatch, CompactionReport, QuotaStatus,
-    RejectRequest, ReleaseClaimRequest, RecoveryReport, RetentionReport, StorageConfig,
-    StorageDiagnostics, StorageEventId, StorageHealth, StoredEvent,
+    AcknowledgeRequest, ClaimRequest, ClaimedBatch, CompactionReport, QuotaStatus, RecoveryReport,
+    RejectRequest, ReleaseClaimRequest, RetentionReport, StorageConfig, StorageDiagnostics,
+    StorageEventId, StorageHealth, StoredEvent,
 };
 
 /// Core event journal trait. Both in-memory and SQLite backends implement this.
@@ -33,34 +33,19 @@ pub trait EventJournal: Send + Sync {
     ) -> Result<Vec<StoredEvent>, StorageError>;
 
     /// Claim pending events for delivery.
-    fn claim_pending(
-        &self,
-        request: ClaimRequest,
-    ) -> Result<ClaimedBatch, StorageError>;
+    fn claim_pending(&self, request: ClaimRequest) -> Result<ClaimedBatch, StorageError>;
 
     /// Acknowledge a claimed event.
-    fn acknowledge(
-        &self,
-        request: AcknowledgeRequest,
-    ) -> Result<(), StorageError>;
+    fn acknowledge(&self, request: AcknowledgeRequest) -> Result<(), StorageError>;
 
     /// Permanently reject a claimed event.
-    fn reject(
-        &self,
-        request: RejectRequest,
-    ) -> Result<(), StorageError>;
+    fn reject(&self, request: RejectRequest) -> Result<(), StorageError>;
 
     /// Release a claim (back to pending or dead-letter).
-    fn release_claim(
-        &self,
-        request: ReleaseClaimRequest,
-    ) -> Result<(), StorageError>;
+    fn release_claim(&self, request: ReleaseClaimRequest) -> Result<(), StorageError>;
 
     /// Recover expired claims back to pending.
-    fn recover_expired_claims(
-        &self,
-        now_ms: u64,
-    ) -> Result<RecoveryReport, StorageError>;
+    fn recover_expired_claims(&self, now_ms: u64) -> Result<RecoveryReport, StorageError>;
 
     /// Explicitly dead-letter an event.
     fn dead_letter(
@@ -72,11 +57,7 @@ pub trait EventJournal: Send + Sync {
     ) -> Result<(), StorageError>;
 
     /// Explicitly discard an event (pending or terminal).
-    fn discard(
-        &self,
-        storage_id: StorageEventId,
-        now_ms: u64,
-    ) -> Result<(), StorageError>;
+    fn discard(&self, storage_id: StorageEventId, now_ms: u64) -> Result<(), StorageError>;
 
     /// Requeue a dead-lettered event back to pending (requires audit).
     fn requeue_dead_letter(
@@ -88,10 +69,7 @@ pub trait EventJournal: Send + Sync {
     ) -> Result<(), StorageError>;
 
     /// Get a specific event by storage ID.
-    fn get_event(
-        &self,
-        storage_id: StorageEventId,
-    ) -> Result<Option<StoredEvent>, StorageError>;
+    fn get_event(&self, storage_id: StorageEventId) -> Result<Option<StoredEvent>, StorageError>;
 
     /// Get a specific event by message ID.
     fn get_event_by_message_id(
@@ -108,11 +86,7 @@ pub trait EventJournal: Send + Sync {
     ) -> Result<RetentionReport, StorageError>;
 
     /// Run compaction (retention + potential VACUUM for SQLite).
-    fn compact(
-        &self,
-        now_ms: u64,
-        dry_run: bool,
-    ) -> Result<CompactionReport, StorageError>;
+    fn compact(&self, now_ms: u64, dry_run: bool) -> Result<CompactionReport, StorageError>;
 
     /// Get storage health.
     fn health(&self) -> Result<StorageHealth, StorageError>;

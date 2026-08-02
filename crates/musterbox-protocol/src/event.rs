@@ -1,7 +1,7 @@
 //! Event envelope, event kinds, event source, and gameplay observation.
 
-use std::fmt;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 use crate::id::*;
 use crate::metadata::EnvelopeMetadata;
@@ -183,11 +183,7 @@ pub struct EventEnvelope<T> {
 impl EventMetadata {
     /// Create event metadata.
     #[must_use]
-    pub fn new(
-        message_id: MessageId,
-        kind: EventKind,
-        source: EventSource,
-    ) -> Self {
+    pub fn new(message_id: MessageId, kind: EventKind, source: EventSource) -> Self {
         let now = ProtocolTimestamp::now();
         Self {
             envelope: EnvelopeMetadata::minimal(message_id),
@@ -265,9 +261,7 @@ mod tests {
             match_id: None,
             tournament_id: None,
             client_sequence: None,
-            payload: ProtocolValue::Object(vec![
-                ("score".into(), ProtocolValue::Integer(100)),
-            ]),
+            payload: ProtocolValue::Object(vec![("score".into(), ProtocolValue::Integer(100))]),
         };
         let json = serde_json::to_string(&obs).unwrap();
         assert!(json.contains("musterbox.gameplay"));

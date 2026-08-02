@@ -1,0 +1,33 @@
+[package]
+name = "musterbox-verification"
+version = "0.1.0"
+edition = "2024"
+description = "Empirical verification suite for the MusterBox SDK (edge cases, properties, stress, loom)"
+publish = false
+
+# Standalone crate — NOT a workspace member, so no SDK files are modified.
+[workspace]
+
+[dependencies]
+musterbox-config = { path = "../crates/musterbox-config" }
+musterbox-protocol = { path = "../crates/musterbox-protocol" }
+musterbox-runtime = { path = "../crates/musterbox-runtime" }
+musterbox-storage = { path = "../crates/musterbox-storage", features = ["sqlite"] }
+musterbox-transport = { path = "../crates/musterbox-transport" }
+musterbox-session = { path = "../crates/musterbox-session" }
+musterbox-event-plane = { path = "../crates/musterbox-event-plane" }
+musterbox-sdk = { path = "../crates/musterbox-sdk" }
+musterbox-ffi = { path = "../crates/musterbox-ffi" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+
+[dev-dependencies]
+proptest = "1"
+loom = "0.7"
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
+
+[profile.test]
+opt-level = 0
+debug = true

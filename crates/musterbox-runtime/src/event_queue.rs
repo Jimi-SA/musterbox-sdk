@@ -3,10 +3,12 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use crate::error::{RuntimeErrorCode, RuntimeError};
+use crate::error::{RuntimeError, RuntimeErrorCode};
 
 /// Event delivery importance.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum DeliveryClass {
     /// Must not be silently dropped.
@@ -57,10 +59,7 @@ impl EventQueue {
     }
 
     /// Push an event into the queue.
-    pub fn push(
-        &self,
-        event: QueuedEvent,
-    ) -> Result<(), RuntimeError> {
+    pub fn push(&self, event: QueuedEvent) -> Result<(), RuntimeError> {
         match event.delivery_class {
             DeliveryClass::Critical => {
                 let mut q = self.inner.critical.lock().map_err(|e| {

@@ -101,6 +101,48 @@ pub const fn diagnostics_include_engine() -> bool {
     true
 }
 
+// ── WebSocket Defaults ────────────────────────────────────────────
+
+#[must_use]
+pub const fn ws_connect_timeout_ms() -> u64 {
+    10_000
+}
+#[must_use]
+pub const fn ws_heartbeat_interval_ms() -> u64 {
+    30_000
+}
+#[must_use]
+pub const fn ws_heartbeat_timeout_ms() -> u64 {
+    10_000
+}
+#[must_use]
+pub const fn ws_max_missed_heartbeats() -> u32 {
+    3
+}
+#[must_use]
+pub const fn ws_reconnect_delay_ms() -> u64 {
+    1_000
+}
+#[must_use]
+pub const fn ws_max_reconnect_attempts() -> u32 {
+    5
+}
+#[must_use]
+pub const fn ws_resume_lifetime_secs() -> u64 {
+    300
+}
+
+// ── Session Defaults ─────────────────────────────────────────────
+
+#[must_use]
+pub const fn token_refresh_threshold_percent() -> u8 {
+    75
+}
+#[must_use]
+pub fn credential_store_type() -> String {
+    "in_memory".to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,5 +171,23 @@ mod tests {
     #[test]
     fn batch_size_fits_queue() {
         assert!(batch_size() <= event_queue_capacity());
+    }
+
+    #[test]
+    fn ws_defaults_are_positive() {
+        assert!(ws_connect_timeout_ms() > 0);
+        assert!(ws_heartbeat_interval_ms() > 0);
+        assert!(ws_heartbeat_timeout_ms() > 0);
+        assert!(ws_max_missed_heartbeats() > 0);
+        assert!(ws_reconnect_delay_ms() > 0);
+        assert!(ws_max_reconnect_attempts() > 0);
+        assert!(ws_resume_lifetime_secs() > 0);
+    }
+
+    #[test]
+    fn session_defaults_are_valid() {
+        let pct = token_refresh_threshold_percent();
+        assert!(pct > 0 && pct < 100);
+        assert!(!credential_store_type().is_empty());
     }
 }

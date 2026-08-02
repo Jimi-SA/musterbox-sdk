@@ -1,7 +1,7 @@
 //! Acknowledgement envelope.
 
-use std::fmt;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 use crate::error::ProtocolError;
 use crate::id::*;
@@ -135,11 +135,7 @@ mod tests {
     fn ack_serialization() {
         let msg_id = MessageId::new("ack-1").unwrap();
         let target_id = MessageId::new("msg-1").unwrap();
-        let ack = AcknowledgementEnvelope::new(
-            msg_id,
-            target_id,
-            AcknowledgementStatus::Accepted,
-        );
+        let ack = AcknowledgementEnvelope::new(msg_id, target_id, AcknowledgementStatus::Accepted);
         let json = serde_json::to_string(&ack).unwrap();
         assert!(json.contains("accepted"));
     }

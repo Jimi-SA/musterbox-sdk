@@ -1,0 +1,97 @@
+name: Cross-Compile Matrix
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  cross-compile:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+          - target: x86_64-apple-darwin
+            os: macos-latest
+          - target: aarch64-apple-darwin
+            os: macos-latest
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+          - target: aarch64-linux-android
+            os: ubuntu-latest
+          - target: aarch64-apple-ios
+            os: macos-latest
+          - target: x86_64-apple-ios
+            os: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Install Android NDK toolchain
+        if: contains(matrix.target, 'android')
+        run: |
+          rustup target add ${{ matrix.target }}
+          cargo install cargo-ndk --locked
+          NDK_ROOT="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK_ROOT" ] && [ -d /usr/local/lib/android/sdk/ndk ]; then
+            NDK_ROOT="$(ls -d /usr/local/lib/android/sdk/ndk/* | head -1)"
+          fi
+          if [ -n "$NDK_ROOT" ]; then
+            echo "ANDROID_NDK_HOME=$NDK_ROOT" >> "$GITHUB_ENV"
+          fi
+          echo "NDK root: ${NDK_ROOT:-not found}"
+
+      - name: Build release (Android)
+        if: contains(matrix.target, 'android')
+        run: cargo ndk -t arm64-v8a build --release -p musterbox-ffi
+
+      - name: Build release
+        if: ${{ !contains(matrix.target, 'android') }}
+        run: cargo build --release --target ${{ matrix.target }} -p musterbox-ffi
+
+      - name: Verify artifact is a real shared library
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ matrix.target }}" in
+            x86_64-pc-windows-msvc) ART="target/${{ matrix.target }}/release/musterbox_ffi.dll" ;;
+            aarch64-apple-ios | x86_64-apple-ios) ART="target/${{ matrix.target }}/release/libmusterbox_ffi.a" ;;
+            *-apple-darwin) ART="target/${{ matrix.target }}/release/libmusterbox_ffi.dylib" ;;
+            *) ART="target/${{ matrix.target }}/release/libmusterbox_ffi.so" ;;
+          esac
+          SIZE=$(wc -c < "$ART" | tr -d ' ')
+          if [ "$SIZE" -le 100 ]; then
+            echo "FAIL: artifact is a placeholder ($SIZE bytes)"
+            exit 1
+          fi
+          KIND=$(file -b "$ART" 2>/dev/null || true)
+          echo "Artifact: $ART ($SIZE bytes): $KIND"
+          echo "$KIND" | grep -E "ELF|Mach-O|PE32|ar archive" >/dev/null
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/*musterbox_ffi.*
+          if-no-files-found: error

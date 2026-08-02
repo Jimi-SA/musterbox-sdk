@@ -1,21 +1,32 @@
 # Godot Adapter
 
-## Status: NOT IMPLEMENTED
+MusterBox SDK integration for Godot 4.
 
-This directory will contain the Godot adapter for the MusterBox SDK.
+## Files
 
-The Godot adapter will be a thin wrapper that:
+```
+addons/musterbox/          — Plugin files (copy to your project)
+  ├── plugin.cfg           — Plugin metadata
+  ├── musterbox.gdextension — GDExtension library bindings
+  ├── musterbox.gd         — Autoload singleton script
+  └── icons/               — Plugin icons
+demo/                      — Demo project
+  ├── project.godot        — Demo project configuration
+  ├── main.gd              — Demo UI script
+  └── scenes/main.tscn     — Demo scene
+tests/                     — Test scripts
+docs/                      — Documentation
+  ├── QUICKSTART.md        — Getting started guide
+  ├── API_REFERENCE.md     — Complete API documentation
+  └── TROUBLESHOOTING.md   — Common issues and solutions
+rust/                      — Rust GDExtension crate
+```
 
-- Translates Godot Variant types to/from C ABI types
-- Handles Godot lifecycle callbacks (Node)
-- Routes events between Godot's main thread and the SDK
-- Provides Godot-friendly API surface
+## Usage
 
-## Requirements
+1. Build the Rust crate in `rust/`
+2. Copy `addons/musterbox/` to your Godot project's `addons/` directory
+3. Enable the plugin in Project Settings → Plugins
+4. Use the `MusterBox` autoload singleton in your scripts
 
-- Must not duplicate core SDK logic
-- Must not contain authentication, retry, or protocol logic
-- Must handle Godot's single-threaded scene tree model
-- Must provide thread-safe event queue for main thread polling
-
-See `docs/architecture/SDK_ARCHITECTURE_CONTRACT.md` for adapter responsibilities.
+See [docs/QUICKSTART.md](docs/QUICKSTART.md) to get started.

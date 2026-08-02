@@ -247,9 +247,85 @@ impl Default for DiagnosticsConfig {
     }
 }
 
+/// WebSocket connection configuration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WebSocketConfig {
+    /// Override the default WebSocket URL.
+    #[serde(default)]
+    pub url_override: Option<String>,
+    /// Override the wallet real-time balance WebSocket URL. When unset the
+    /// SDK derives it from `url_override` (same host, wallet port = backend
+    /// port + 1); when that cannot be derived the wallet stream is disabled.
+    #[serde(default)]
+    pub wallet_url_override: Option<String>,
+    /// Connection establishment timeout.
+    #[serde(default = "defaults::ws_connect_timeout_ms")]
+    pub connect_timeout_ms: u64,
+    /// Interval between heartbeat pings.
+    #[serde(default = "defaults::ws_heartbeat_interval_ms")]
+    pub heartbeat_interval_ms: u64,
+    /// Timeout for heartbeat response.
+    #[serde(default = "defaults::ws_heartbeat_timeout_ms")]
+    pub heartbeat_timeout_ms: u64,
+    /// Maximum missed heartbeats before disconnect.
+    #[serde(default = "defaults::ws_max_missed_heartbeats")]
+    pub max_missed_heartbeats: u32,
+    /// Delay between reconnection attempts.
+    #[serde(default = "defaults::ws_reconnect_delay_ms")]
+    pub reconnect_delay_ms: u64,
+    /// Maximum reconnection attempts before giving up.
+    #[serde(default = "defaults::ws_max_reconnect_attempts")]
+    pub max_reconnect_attempts: u32,
+    /// Duration after which a resume token expires.
+    #[serde(default = "defaults::ws_resume_lifetime_secs")]
+    pub resume_lifetime_secs: u64,
+}
+
+impl Default for WebSocketConfig {
+    fn default() -> Self {
+        Self {
+            url_override: None,
+            wallet_url_override: None,
+            connect_timeout_ms: defaults::ws_connect_timeout_ms(),
+            heartbeat_interval_ms: defaults::ws_heartbeat_interval_ms(),
+            heartbeat_timeout_ms: defaults::ws_heartbeat_timeout_ms(),
+            max_missed_heartbeats: defaults::ws_max_missed_heartbeats(),
+            reconnect_delay_ms: defaults::ws_reconnect_delay_ms(),
+            max_reconnect_attempts: defaults::ws_max_reconnect_attempts(),
+            resume_lifetime_secs: defaults::ws_resume_lifetime_secs(),
+        }
+    }
+}
+
+/// Session security configuration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionConfig {
+    /// Percentage of token lifetime before refresh is triggered.
+    #[serde(default = "defaults::token_refresh_threshold_percent")]
+    pub token_refresh_threshold_percent: u8,
+    /// Type of credential store to use.
+    #[serde(default = "defaults::credential_store_type")]
+    pub credential_store_type: String,
+}
+
+impl Default for SessionConfig {
+    fn default() -> Self {
+        Self {
+            token_refresh_threshold_percent: defaults::token_refresh_threshold_percent(),
+            credential_store_type: defaults::credential_store_type(),
+        }
+    }
+}
+
 /// Root SDK configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MusterBoxConfig {
+    /// WebSocket connection configuration.
+    #[serde(default)]
+    pub websocket: WebSocketConfig,
+    /// Session security configuration.
+    #[serde(default)]
+    pub session: SessionConfig,
     /// Configuration schema version.
     pub schema_version: u32,
     /// Game configuration.

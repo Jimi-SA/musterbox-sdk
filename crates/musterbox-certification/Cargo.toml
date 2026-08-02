@@ -1,0 +1,28 @@
+[package]
+name = "musterbox-certification"
+description = "MusterBox SDK — production certification framework (deterministic testkit-based suite, compatibility matrix, readiness verdict)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+musterbox-sdk = { version = "0.1", path = "../musterbox-sdk" }
+musterbox-testkit = { version = "0.1", path = "../musterbox-testkit" }
+musterbox-diagnostics = { version = "0.1", path = "../musterbox-diagnostics" }
+musterbox-config = { version = "0.1", path = "../musterbox-config" }
+musterbox-protocol = { version = "0.1", path = "../musterbox-protocol" }
+musterbox-session = { version = "0.1", path = "../musterbox-session" }
+musterbox-transport = { version = "0.1", path = "../musterbox-transport" }
+musterbox-event-plane = { version = "0.1", path = "../musterbox-event-plane" }
+musterbox-ffi = { version = "0.1", path = "../musterbox-ffi" }
+
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { version = "0.4", features = ["serde"] }
+sha2 = { workspace = true }

@@ -25,10 +25,7 @@ impl ContentFingerprint {
 
     /// Returns the hex representation of the fingerprint.
     pub fn to_hex(&self) -> String {
-        self.hash
-            .iter()
-            .map(|b| format!("{:02x}", b))
-            .collect()
+        self.hash.iter().map(|b| format!("{:02x}", b)).collect()
     }
 
     /// Returns the raw bytes.
@@ -103,7 +100,9 @@ pub fn canonicalize_json<T: Serialize>(value: &T) -> Result<Vec<u8>, serde_json:
 }
 
 /// Compute a content fingerprint for a JSON-serializable value.
-pub fn fingerprint<T: Serialize>(value: &T) -> Result<ContentFingerprint, Box<dyn std::error::Error>> {
+pub fn fingerprint<T: Serialize>(
+    value: &T,
+) -> Result<ContentFingerprint, Box<dyn std::error::Error>> {
     let canonical = canonicalize_json(value)?;
     Ok(ContentFingerprint::from_bytes(&canonical))
 }

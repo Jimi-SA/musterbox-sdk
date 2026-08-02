@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex};
 
-use crate::error::{RuntimeErrorCode, RuntimeError};
+use crate::error::{RuntimeError, RuntimeErrorCode};
 
 /// Outcome of a command submission attempt.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,7 +127,9 @@ impl CommandQueue {
     /// Oldest command age in milliseconds.
     pub fn oldest_age_ms(&self, now_ms: u64) -> Option<u64> {
         let queue = self.inner.queue.lock().ok()?;
-        queue.front().map(|cmd| now_ms.saturating_sub(cmd.submitted_at_ms))
+        queue
+            .front()
+            .map(|cmd| now_ms.saturating_sub(cmd.submitted_at_ms))
     }
 
     /// Drain all commands.
@@ -169,8 +171,14 @@ mod tests {
     #[test]
     fn submit_and_poll_fifo() {
         let q = CommandQueue::new(10);
-        assert!(matches!(q.try_submit("a".into(), 0), Ok(SubmitResult::Accepted)));
-        assert!(matches!(q.try_submit("b".into(), 1), Ok(SubmitResult::Accepted)));
+        assert!(matches!(
+            q.try_submit("a".into(), 0),
+            Ok(SubmitResult::Accepted)
+        ));
+        assert!(matches!(
+            q.try_submit("b".into(), 1),
+            Ok(SubmitResult::Accepted)
+        ));
         assert_eq!(q.try_poll().map(|c| c.payload), Some("a".into()));
         assert_eq!(q.try_poll().map(|c| c.payload), Some("b".into()));
         assert!(q.try_poll().is_none());

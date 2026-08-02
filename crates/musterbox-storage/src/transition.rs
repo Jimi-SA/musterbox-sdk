@@ -58,10 +58,7 @@ pub fn valid_targets(from: StoredEventState) -> &'static [StoredEventState] {
         ],
         StoredEventState::Acknowledged => &[],
         StoredEventState::Rejected => &[StoredEventState::Discarded],
-        StoredEventState::DeadLetter => &[
-            StoredEventState::Discarded,
-            StoredEventState::Pending,
-        ],
+        StoredEventState::DeadLetter => &[StoredEventState::Discarded, StoredEventState::Pending],
         StoredEventState::Discarded => &[],
     }
 }
@@ -174,7 +171,10 @@ mod tests {
 
     #[test]
     fn pending_to_claimed_succeeds() {
-        assert!(is_valid_transition(StoredEventState::Pending, StoredEventState::Claimed));
+        assert!(is_valid_transition(
+            StoredEventState::Pending,
+            StoredEventState::Claimed
+        ));
     }
 
     #[test]
@@ -252,46 +252,16 @@ mod tests {
     #[test]
     fn validate_transition_ok_for_every_valid_pair() {
         let valid = [
-            (
-                StoredEventState::Pending,
-                StoredEventState::Claimed,
-            ),
-            (
-                StoredEventState::Pending,
-                StoredEventState::DeadLetter,
-            ),
-            (
-                StoredEventState::Pending,
-                StoredEventState::Discarded,
-            ),
-            (
-                StoredEventState::Claimed,
-                StoredEventState::Pending,
-            ),
-            (
-                StoredEventState::Claimed,
-                StoredEventState::Acknowledged,
-            ),
-            (
-                StoredEventState::Claimed,
-                StoredEventState::Rejected,
-            ),
-            (
-                StoredEventState::Claimed,
-                StoredEventState::DeadLetter,
-            ),
-            (
-                StoredEventState::Rejected,
-                StoredEventState::Discarded,
-            ),
-            (
-                StoredEventState::DeadLetter,
-                StoredEventState::Discarded,
-            ),
-            (
-                StoredEventState::DeadLetter,
-                StoredEventState::Pending,
-            ),
+            (StoredEventState::Pending, StoredEventState::Claimed),
+            (StoredEventState::Pending, StoredEventState::DeadLetter),
+            (StoredEventState::Pending, StoredEventState::Discarded),
+            (StoredEventState::Claimed, StoredEventState::Pending),
+            (StoredEventState::Claimed, StoredEventState::Acknowledged),
+            (StoredEventState::Claimed, StoredEventState::Rejected),
+            (StoredEventState::Claimed, StoredEventState::DeadLetter),
+            (StoredEventState::Rejected, StoredEventState::Discarded),
+            (StoredEventState::DeadLetter, StoredEventState::Discarded),
+            (StoredEventState::DeadLetter, StoredEventState::Pending),
         ];
 
         for (from, to) in valid {
@@ -307,46 +277,16 @@ mod tests {
     #[test]
     fn every_invalid_transition_fails() {
         let valid = [
-            (
-                StoredEventState::Pending,
-                StoredEventState::Claimed,
-            ),
-            (
-                StoredEventState::Pending,
-                StoredEventState::DeadLetter,
-            ),
-            (
-                StoredEventState::Pending,
-                StoredEventState::Discarded,
-            ),
-            (
-                StoredEventState::Claimed,
-                StoredEventState::Pending,
-            ),
-            (
-                StoredEventState::Claimed,
-                StoredEventState::Acknowledged,
-            ),
-            (
-                StoredEventState::Claimed,
-                StoredEventState::Rejected,
-            ),
-            (
-                StoredEventState::Claimed,
-                StoredEventState::DeadLetter,
-            ),
-            (
-                StoredEventState::Rejected,
-                StoredEventState::Discarded,
-            ),
-            (
-                StoredEventState::DeadLetter,
-                StoredEventState::Discarded,
-            ),
-            (
-                StoredEventState::DeadLetter,
-                StoredEventState::Pending,
-            ),
+            (StoredEventState::Pending, StoredEventState::Claimed),
+            (StoredEventState::Pending, StoredEventState::DeadLetter),
+            (StoredEventState::Pending, StoredEventState::Discarded),
+            (StoredEventState::Claimed, StoredEventState::Pending),
+            (StoredEventState::Claimed, StoredEventState::Acknowledged),
+            (StoredEventState::Claimed, StoredEventState::Rejected),
+            (StoredEventState::Claimed, StoredEventState::DeadLetter),
+            (StoredEventState::Rejected, StoredEventState::Discarded),
+            (StoredEventState::DeadLetter, StoredEventState::Discarded),
+            (StoredEventState::DeadLetter, StoredEventState::Pending),
         ];
 
         for from in all_states() {
@@ -357,11 +297,7 @@ mod tests {
                     result.is_ok(),
                     should_be_valid,
                     "{from:?} → {to:?}: expected {}, got {result:?}",
-                    if should_be_valid {
-                        "Ok"
-                    } else {
-                        "Err"
-                    }
+                    if should_be_valid { "Ok" } else { "Err" }
                 );
             }
         }
@@ -424,22 +360,26 @@ mod tests {
     #[test]
     fn dead_letter_recovery_with_audit_succeeds() {
         let a = audit();
-        assert!(validate_recovery_transition(
-            StoredEventState::DeadLetter,
-            StoredEventState::Pending,
-            Some(&a)
-        )
-        .is_ok());
+        assert!(
+            validate_recovery_transition(
+                StoredEventState::DeadLetter,
+                StoredEventState::Pending,
+                Some(&a)
+            )
+            .is_ok()
+        );
     }
 
     #[test]
     fn dead_letter_recovery_without_audit_fails() {
-        assert!(validate_recovery_transition(
-            StoredEventState::DeadLetter,
-            StoredEventState::Pending,
-            None
-        )
-        .is_err());
+        assert!(
+            validate_recovery_transition(
+                StoredEventState::DeadLetter,
+                StoredEventState::Pending,
+                None
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -451,34 +391,40 @@ mod tests {
             timestamp_ms: 0,
             operator: "admin".into(),
         };
-        assert!(validate_recovery_transition(
-            StoredEventState::DeadLetter,
-            StoredEventState::Pending,
-            Some(&a)
-        )
-        .is_err());
+        assert!(
+            validate_recovery_transition(
+                StoredEventState::DeadLetter,
+                StoredEventState::Pending,
+                Some(&a)
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn recovery_non_recovery_transition_validates_normally() {
         let a = audit();
-        assert!(validate_recovery_transition(
-            StoredEventState::Pending,
-            StoredEventState::Claimed,
-            Some(&a)
-        )
-        .is_ok());
+        assert!(
+            validate_recovery_transition(
+                StoredEventState::Pending,
+                StoredEventState::Claimed,
+                Some(&a)
+            )
+            .is_ok()
+        );
     }
 
     #[test]
     fn recovery_invalid_transition_fails_even_with_audit() {
         let a = audit();
-        assert!(validate_recovery_transition(
-            StoredEventState::Pending,
-            StoredEventState::Acknowledged,
-            Some(&a)
-        )
-        .is_err());
+        assert!(
+            validate_recovery_transition(
+                StoredEventState::Pending,
+                StoredEventState::Acknowledged,
+                Some(&a)
+            )
+            .is_err()
+        );
     }
 
     // ── valid_targets ────────────────────────────────────────────────────
@@ -525,10 +471,7 @@ mod tests {
     fn valid_targets_dead_letter() {
         assert_eq!(
             valid_targets(StoredEventState::DeadLetter),
-            &[
-                StoredEventState::Discarded,
-                StoredEventState::Pending,
-            ]
+            &[StoredEventState::Discarded, StoredEventState::Pending,]
         );
     }
 

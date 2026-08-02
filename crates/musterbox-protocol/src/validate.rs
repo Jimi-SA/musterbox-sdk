@@ -142,10 +142,7 @@ pub fn validate_value(value: &ProtocolValue, path: &str) -> ValidationResult<()>
             if s.len() > 8192 {
                 errors.push(ValidationError {
                     path: path.to_string(),
-                    message: format!(
-                        "String value too long: {} bytes (max 8192)",
-                        s.len()
-                    ),
+                    message: format!("String value too long: {} bytes (max 8192)", s.len()),
                     kind: ValidationErrorKind::StringTooLong,
                 });
             }
@@ -154,10 +151,7 @@ pub fn validate_value(value: &ProtocolValue, path: &str) -> ValidationResult<()>
             if arr.len() > 1024 {
                 errors.push(ValidationError {
                     path: path.to_string(),
-                    message: format!(
-                        "Array too large: {} elements (max 1024)",
-                        arr.len()
-                    ),
+                    message: format!("Array too large: {} elements (max 1024)", arr.len()),
                     kind: ValidationErrorKind::OutOfRange,
                 });
             }
@@ -173,10 +167,7 @@ pub fn validate_value(value: &ProtocolValue, path: &str) -> ValidationResult<()>
             if map.len() > 128 {
                 errors.push(ValidationError {
                     path: path.to_string(),
-                    message: format!(
-                        "Object too large: {} properties (max 128)",
-                        map.len()
-                    ),
+                    message: format!("Object too large: {} properties (max 128)", map.len()),
                     kind: ValidationErrorKind::OutOfRange,
                 });
             }
@@ -199,18 +190,11 @@ pub fn validate_value(value: &ProtocolValue, path: &str) -> ValidationResult<()>
 }
 
 /// Validates payload size.
-pub fn validate_payload_size(
-    size: usize,
-    max_size: usize,
-    path: &str,
-) -> ValidationResult<()> {
+pub fn validate_payload_size(size: usize, max_size: usize, path: &str) -> ValidationResult<()> {
     if size > max_size {
         Err(vec![ValidationError {
             path: path.to_string(),
-            message: format!(
-                "Payload too large: {} bytes (max {})",
-                size, max_size
-            ),
+            message: format!("Payload too large: {} bytes (max {})", size, max_size),
             kind: ValidationErrorKind::PayloadTooLarge,
         }])
     } else {
@@ -294,16 +278,17 @@ mod tests {
 
     #[test]
     fn test_validate_value_array() {
-        let value = ProtocolValue::Array(vec![
-            ProtocolValue::Integer(1),
-            ProtocolValue::Integer(2),
-        ]);
+        let value =
+            ProtocolValue::Array(vec![ProtocolValue::Integer(1), ProtocolValue::Integer(2)]);
         assert!(validate_value(&value, "test").is_ok());
     }
 
     #[test]
     fn test_validate_value_object() {
-        let map = vec![("key".to_string(), ProtocolValue::String("value".to_string()))];
+        let map = vec![(
+            "key".to_string(),
+            ProtocolValue::String("value".to_string()),
+        )];
         let value = ProtocolValue::Object(map);
         assert!(validate_value(&value, "test").is_ok());
     }

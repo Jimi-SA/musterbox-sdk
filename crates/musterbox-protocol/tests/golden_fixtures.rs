@@ -10,10 +10,9 @@ use serde_json::Value;
 
 fn load_fixture(path: &str) -> Value {
     let full = format!("{}/{}", env!("CARGO_MANIFEST_DIR"), path);
-    let content = std::fs::read_to_string(&full)
-        .unwrap_or_else(|e| panic!("failed to read {full}: {e}"));
-    serde_json::from_str(&content)
-        .unwrap_or_else(|e| panic!("failed to parse {full}: {e}"))
+    let content =
+        std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("failed to read {full}: {e}"));
+    serde_json::from_str(&content).unwrap_or_else(|e| panic!("failed to parse {full}: {e}"))
 }
 
 fn envelope(v: &Value) -> &Value {
@@ -131,7 +130,10 @@ fn test_valid_10_event_configuration_accepted() {
 fn test_valid_11_response_accepted() {
     let v = load_fixture("fixtures/protocol/v1/valid/11-response-accepted.json");
     let env: response::ResponseEnvelope<Value> = serde_json::from_value(v).unwrap();
-    assert!(matches!(env.outcome, response::ResponseOutcome::Accepted(_)));
+    assert!(matches!(
+        env.outcome,
+        response::ResponseOutcome::Accepted(_)
+    ));
 }
 
 #[test]
@@ -172,10 +174,7 @@ fn test_valid_14_ack_received() {
 fn test_valid_15_ack_duplicate() {
     let v = load_fixture("fixtures/protocol/v1/valid/15-ack-duplicate.json");
     let env: ack::AcknowledgementEnvelope = serde_json::from_value(v).unwrap();
-    assert_eq!(
-        env.metadata.status,
-        ack::AcknowledgementStatus::Duplicate
-    );
+    assert_eq!(env.metadata.status, ack::AcknowledgementStatus::Duplicate);
 }
 
 #[test]
@@ -288,8 +287,8 @@ fn test_invalid_12_payload_nesting_too_deep() {
 #[test]
 fn test_all_valid_fixtures_deserialize() {
     let valid_dir = format!("{}/fixtures/protocol/v1/valid", env!("CARGO_MANIFEST_DIR"));
-    let entries = std::fs::read_dir(&valid_dir)
-        .unwrap_or_else(|e| panic!("cannot read {valid_dir}: {e}"));
+    let entries =
+        std::fs::read_dir(&valid_dir).unwrap_or_else(|e| panic!("cannot read {valid_dir}: {e}"));
     for entry in entries {
         let entry = entry.unwrap();
         let path = entry.path();
@@ -298,7 +297,11 @@ fn test_all_valid_fixtures_deserialize() {
                 .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
             let v: Value = serde_json::from_str(&content)
                 .unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()));
-            assert!(v.is_object(), "fixture {} is not a JSON object", path.display());
+            assert!(
+                v.is_object(),
+                "fixture {} is not a JSON object",
+                path.display()
+            );
             let env = envelope(&v);
             assert!(
                 env.get("protocol_version").is_some(),
@@ -316,7 +319,10 @@ fn test_all_valid_fixtures_deserialize() {
 
 #[test]
 fn test_all_invalid_fixtures_are_invalid() {
-    let invalid_dir = format!("{}/fixtures/protocol/v1/invalid", env!("CARGO_MANIFEST_DIR"));
+    let invalid_dir = format!(
+        "{}/fixtures/protocol/v1/invalid",
+        env!("CARGO_MANIFEST_DIR")
+    );
     let entries = std::fs::read_dir(&invalid_dir)
         .unwrap_or_else(|e| panic!("cannot read {invalid_dir}: {e}"));
     let mut count = 0;
@@ -331,7 +337,10 @@ fn test_all_invalid_fixtures_are_invalid() {
             count += 1;
         }
     }
-    assert!(count >= 10, "expected at least 10 invalid fixtures, found {count}");
+    assert!(
+        count >= 10,
+        "expected at least 10 invalid fixtures, found {count}"
+    );
 }
 
 #[test]
@@ -353,7 +362,10 @@ fn test_fixture_valid_count() {
 
 #[test]
 fn test_fixture_invalid_count() {
-    let invalid_dir = format!("{}/fixtures/protocol/v1/invalid", env!("CARGO_MANIFEST_DIR"));
+    let invalid_dir = format!(
+        "{}/fixtures/protocol/v1/invalid",
+        env!("CARGO_MANIFEST_DIR")
+    );
     let count = std::fs::read_dir(&invalid_dir)
         .unwrap()
         .filter(|e| {

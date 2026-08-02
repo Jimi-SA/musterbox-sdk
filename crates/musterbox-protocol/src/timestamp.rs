@@ -4,9 +4,9 @@
 //! Serialized as RFC 3339 UTC strings with millisecond precision.
 //! Also stored internally as Unix milliseconds for deterministic comparison.
 
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
-use serde::{Deserialize, Serialize};
 
 /// Error for invalid timestamps.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,7 +109,11 @@ fn millis_to_rfc3339(millis: i64) -> String {
     // Use Hinnant's civil_from_days algorithm (reversed from days_from_civil)
     let days = secs / 86400;
     let z = days + 719468;
-    let era = if z >= 0 { z / 146097 } else { floor_div(z - 146096, 146097) };
+    let era = if z >= 0 {
+        z / 146097
+    } else {
+        floor_div(z - 146096, 146097)
+    };
     let doe = z - era * 146097;
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
     let y = yoe + era * 400;
@@ -188,7 +192,14 @@ fn millis_from_rfc3339(s: &str) -> Result<i64, InvalidTimestamp> {
     Ok(secs * 1000 + ms)
 }
 
-fn civil_to_epoch_secs(year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64) -> i64 {
+fn civil_to_epoch_secs(
+    year: i64,
+    month: i64,
+    day: i64,
+    hour: i64,
+    minute: i64,
+    second: i64,
+) -> i64 {
     let mut adjusted_year = year;
     let mut adjusted_month = month;
     if adjusted_month <= 2 {

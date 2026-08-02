@@ -41,8 +41,8 @@ pub mod registry;
 pub mod response;
 pub mod sequence;
 pub mod timestamp;
-pub mod value;
 pub mod validate;
+pub mod value;
 pub mod version;
 
 pub use ack::{AcknowledgementEnvelope, AcknowledgementStatus};
@@ -52,7 +52,9 @@ pub use category::MessageCategory;
 pub use command::{CommandEnvelope, CommandKind};
 pub use compatibility::{CapabilitySet, CompatibilityDecision, CompatibilityOffer};
 pub use error::ProtocolError;
-pub use error_types::{ErrorCategory, ErrorSeverity, ProtocolErrorCode, RetryDirective, SafeDetails};
+pub use error_types::{
+    ErrorCategory, ErrorSeverity, ProtocolErrorCode, RetryDirective, SafeDetails,
+};
 pub use event::{EventEnvelope, EventKind, EventSource};
 pub use extension::{ExtensionMap, ExtensionNamespace, ProtocolExtension};
 pub use fingerprint::ContentFingerprint;

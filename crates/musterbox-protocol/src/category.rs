@@ -1,7 +1,7 @@
 //! Message categories — top-level envelope family classification.
 
-use std::fmt;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 /// Top-level message categories.
 ///

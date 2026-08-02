@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use crate::error::{RuntimeErrorCode, RuntimeError};
+use crate::error::{RuntimeError, RuntimeErrorCode};
 
 /// Timer task identifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

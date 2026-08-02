@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// A registered message kind with its metadata.
 #[derive(Debug, Clone, Serialize, Deserialize)]

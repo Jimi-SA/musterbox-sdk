@@ -3,8 +3,8 @@
 //! A controlled, validated alternative to raw `serde_json::Value`.
 //! Enforces size, depth, and content constraints to prevent abuse.
 
-use std::fmt;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 /// Maximum nesting depth for protocol values.
 pub const MAX_VALUE_DEPTH: usize = 10;
@@ -96,7 +96,10 @@ impl<'de> Deserialize<'de> for ProtocolValue {
             type Value = ProtocolValue;
 
             fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                write!(f, "a JSON value (null, bool, number, string, array, or object)")
+                write!(
+                    f,
+                    "a JSON value (null, bool, number, string, array, or object)"
+                )
             }
 
             fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<Self::Value, E> {
@@ -179,7 +182,12 @@ impl ProtocolValue {
     #[must_use]
     pub fn depth(&self) -> usize {
         match self {
-            Self::Null | Self::Boolean(_) | Self::Integer(_) | Self::Unsigned(_) | Self::Decimal(_) | Self::String(_) => 0,
+            Self::Null
+            | Self::Boolean(_)
+            | Self::Integer(_)
+            | Self::Unsigned(_)
+            | Self::Decimal(_)
+            | Self::String(_) => 0,
             Self::Array(items) => items.iter().map(Self::depth).max().unwrap_or(0) + 1,
             Self::Object(pairs) => pairs.iter().map(|(_, v)| v.depth()).max().unwrap_or(0) + 1,
         }
@@ -197,7 +205,11 @@ impl ProtocolValue {
             Self::String(s) => s.len() + 2,
             Self::Array(items) => items.iter().map(Self::size_hint).sum::<usize>() + 2,
             Self::Object(pairs) => {
-                pairs.iter().map(|(k, v)| k.len() + v.size_hint() + 4).sum::<usize>() + 2
+                pairs
+                    .iter()
+                    .map(|(k, v)| k.len() + v.size_hint() + 4)
+                    .sum::<usize>()
+                    + 2
             }
         }
     }
@@ -307,9 +319,7 @@ mod tests {
 
     #[test]
     fn valid_value_passes() {
-        let v = ProtocolValue::Object(vec![
-            ("key".into(), ProtocolValue::String("value".into())),
-        ]);
+        let v = ProtocolValue::Object(vec![("key".into(), ProtocolValue::String("value".into()))]);
         assert!(v.validate().is_ok());
     }
 

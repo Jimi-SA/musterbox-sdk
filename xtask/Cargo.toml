@@ -1,11 +1,18 @@
 [package]
 name = "xtask"
-version = "0.1.0"
+version.workspace = true
 edition = "2021"
 publish = false
+license = "MIT OR Apache-2.0"
 
 [[bin]]
 name = "xtask"
 path = "src/main.rs"
 
 [dependencies]
+clap = { workspace = true }
+chrono = { version = "0.4", features = ["clock"] }
+semver = "1"
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml_edit = "0.22"

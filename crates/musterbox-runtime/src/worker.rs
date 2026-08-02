@@ -3,8 +3,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::error::{RuntimeErrorCode, RuntimeError};
 use crate::cancel::CancellationToken;
+use crate::error::{RuntimeError, RuntimeErrorCode};
 
 /// Worker classification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -265,7 +265,10 @@ mod tests {
 
     #[test]
     fn restartable_worker_can_restart_within_policy() {
-        let policy = RestartPolicy { max_restarts: 3, ..RestartPolicy::default() };
+        let policy = RestartPolicy {
+            max_restarts: 3,
+            ..RestartPolicy::default()
+        };
         let mut w = Worker::new("w1".into(), WorkerClass::Restartable, policy);
         w.mark_failed("fail1");
         assert!(w.can_restart());
@@ -317,7 +320,11 @@ mod tests {
     #[test]
     fn supervisor_restartable_action() {
         let s = Supervisor::new();
-        let w = Worker::new("w1".into(), WorkerClass::Restartable, RestartPolicy::default());
+        let w = Worker::new(
+            "w1".into(),
+            WorkerClass::Restartable,
+            RestartPolicy::default(),
+        );
         s.register_worker(w).unwrap();
         let action = s.mark_worker_failed("w1", "oops").unwrap();
         assert_eq!(action, WorkerAction::Restart);

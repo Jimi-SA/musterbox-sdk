@@ -88,7 +88,7 @@ pub use cancel::CancellationToken;
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use command_queue::{CommandQueue, SubmitResult};
 pub use config::{RuntimeMode, RuntimeOptions};
-pub use error::{RuntimeErrorCode, RuntimeError};
+pub use error::{RuntimeError, RuntimeErrorCode};
 pub use event_queue::{DeliveryClass, EventQueue, QueuedEvent};
 pub use health::{DiagnosticsSnapshot, HealthStatus, RuntimeHealth};
 pub use lifecycle::RuntimeState;

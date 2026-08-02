@@ -1,7 +1,7 @@
 //! Sequence number contracts.
 
-use std::fmt;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 /// Maximum safe sequence number (u64::MAX - 1 to reserve overflow sentinel).
 pub const MAX_SEQUENCE: u64 = u64::MAX - 1;

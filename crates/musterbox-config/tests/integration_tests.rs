@@ -194,6 +194,8 @@ fn full_config() -> MusterBoxConfig {
             flush_interval_ms: 1000,
             max_event_size_bytes: 65_536,
         },
+        websocket: WebSocketConfig::default(),
+        session: SessionConfig::default(),
         diagnostics: DiagnosticsConfig {
             enabled: true,
             include_platform_info: true,

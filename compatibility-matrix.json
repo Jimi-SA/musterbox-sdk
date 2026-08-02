@@ -1,0 +1,80 @@
+{
+  "matrix_version": "1.0",
+  "generated_at": "2026-07-31T13:37:31.491040+00:00",
+  "sdk_version": "0.1.0",
+  "protocol_version": "1.0",
+  "config_schema_version": 1,
+  "ffi_abi_version": "1.0.0",
+  "engines": {
+    "godot": {
+      "versions": [
+        "4.2",
+        "4.3"
+      ],
+      "minimum": "4.2",
+      "addon": "musterbox"
+    },
+    "unity": {
+      "versions": [
+        "2020.3",
+        "2021.3",
+        "2022.3",
+        "2023.1"
+      ],
+      "minimum": "2020.3",
+      "package": "com.musterbox.sdk"
+    }
+  },
+  "platforms": {
+    "android": {
+      "architectures": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86_64"
+      ]
+    },
+    "ios": {
+      "architectures": [
+        "arm64",
+        "x86_64-simulator"
+      ]
+    },
+    "linux": {
+      "architectures": [
+        "x86_64",
+        "aarch64"
+      ]
+    },
+    "macos": {
+      "architectures": [
+        "x86_64",
+        "aarch64"
+      ]
+    },
+    "windows": {
+      "architectures": [
+        "x86_64",
+        "aarch64"
+      ]
+    }
+  },
+  "backend": {
+    "minimum_version": "1.0.0",
+    "protocol_versions": [
+      "1.0"
+    ]
+  },
+  "certification": {
+    "total": 52,
+    "passed": 52,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "verdict": "PRODUCTION READY"
+  },
+  "known_limitations": [
+    "WebSocket connectivity requires a network connection and is not exercised by the offline certification suite",
+    "Unity and Godot adapter packages are verified by contract; interactive engine runs require on-device validation",
+    "Backend-side behaviors are validated against the protocol contract rather than a live server"
+  ]
+}

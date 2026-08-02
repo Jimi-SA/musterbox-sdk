@@ -1,6 +1,6 @@
 [package]
 name = "musterbox-client"
-description = "MusterBox SDK client — high-level coordination between protocol, transport, storage"
+description = "MusterBox SDK client — outbound pipeline orchestration, storage integration"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,17 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-musterbox-core = { path = "../musterbox-core" }
-musterbox-protocol = { path = "../musterbox-protocol" }
-musterbox-runtime = { path = "../musterbox-runtime" }
+musterbox-core = { version = "0.1", path = "../musterbox-core" }
+musterbox-protocol = { version = "0.1", path = "../musterbox-protocol" }
+musterbox-runtime = { version = "0.1", path = "../musterbox-runtime" }
+musterbox-storage = { version = "0.1", path = "../musterbox-storage" }
+musterbox-config = { version = "0.1", path = "../musterbox-config" }
+musterbox-session = { version = "0.1", path = "../musterbox-session" }
+musterbox-event-plane = { version = "0.1", path = "../musterbox-event-plane" }
+musterbox-transport = { version = "0.1", path = "../musterbox-transport" }
 serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tokio = { workspace = true, features = ["sync", "time", "rt"] }
+uuid = { workspace = true, features = ["v4", "serde"] }
+thiserror.workspace = true

@@ -1,4 +1,6 @@
 #![allow(
+    dead_code,
+    clippy::panic,
     clippy::module_name_repetitions,
     clippy::must_use_candidate,
     clippy::missing_errors_doc,
@@ -33,13 +35,26 @@
     clippy::return_self_not_must_use
 )]
 
+pub mod contract_tests;
+pub mod deterministic_session;
+pub mod failure_simulator;
+pub mod fake_server;
+pub mod fixture_generator;
+pub mod headless_server;
+pub mod mock_http;
+pub mod mock_websocket;
 pub mod runtime_harness;
 pub mod storage_harness;
 
+pub use contract_tests::{ContractTestResult, ContractTestRunner, ContractTestSuite};
+pub use deterministic_session::DeterministicSession;
+pub use failure_simulator::{FailureAction, FailureCondition, FailureSimulator};
+pub use fake_server::{FakeServer, FakeServerConfig, FakeServerHandle};
+pub use fixture_generator::{ConfigFixture, EventFixture, FixtureGenerator, SessionFixture};
+pub use headless_server::{HeadlessServer, HeadlessServerConfig, HeadlessServerHandle};
+pub use mock_http::MockHttpTransport;
+pub use mock_websocket::MockWebSocketTransport;
 pub use runtime_harness::{
-    EventSequenceAssert,
-    ManualClockControl,
-    QueueSaturationHelper,
-    RuntimeTestHarness,
+    EventSequenceAssert, ManualClockControl, QueueSaturationHelper, RuntimeTestHarness,
 };
 pub use storage_harness::StorageTestHarness;

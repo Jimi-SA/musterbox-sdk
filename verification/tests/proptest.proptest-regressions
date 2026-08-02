@@ -1,0 +1,12 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 54190afb465bb210d4c2f3b0c73231db6924984955aef582b2c9eb14a5acbb9d # shrinks to max_missed = 4, calls = 3
+cc b42e68d55ba715a9f33bbe69192b3a629112ddf59842abe25d177b00f770034f # shrinks to targets = [0]
+cc 66fc5fb5ff03ef7e0419c04a9fc7b541097d733e5d1e98326581bdff8e92fc4c # shrinks to s = ""
+cc e5cba472be10426a64b04671cc67e95a027f4bb31a09278699f1c1ea52a0dab9 # shrinks to base = 664, max = 1000, jitter = 0.1, attempt = 6
+cc 48af49d9bc57d842dbb42a28efec09276db1bebc992a5c450ed0c3e1164dc761 # shrinks to cfg = MusterBoxConfig { websocket: WebSocketConfig { url_override: None, connect_timeout_ms: 10000, heartbeat_interval_ms: 30000, heartbeat_timeout_ms: 10000, max_missed_heartbeats: 3, reconnect_delay_ms: 1000, max_reconnect_attempts: 5, resume_lifetime_secs: 300 }, session: SessionConfig { token_refresh_threshold_percent: 75, credential_store_type: "in_memory" }, schema_version: 1, game: GameConfig { game_id: "a", display_name: "", environment: Local }, sdk: SdkConfig { log_level: Off, offline_buffering: false, event_queue_capacity: 1, shutdown_timeout_ms: 1 }, transport: TransportConfig { request_timeout_ms: 1, connect_timeout_ms: 1, max_retry_attempts: 0, retry_base_delay_ms: 0, retry_max_delay_ms: 0 }, events: EventConfig { batch_size: 1, flush_interval_ms: 1, max_event_size_bytes: 1 }, diagnostics: DiagnosticsConfig { enabled: false, include_platform_info: false, include_engine_info: false } }
+cc 68e09334d42410199d8c745c8b763a49a020c85efc9daf4e2054ec96cd5a64b3 # shrinks to s = "\""

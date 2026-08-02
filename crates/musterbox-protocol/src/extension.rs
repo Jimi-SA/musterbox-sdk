@@ -1,7 +1,7 @@
 //! Extension model and namespaces.
 
-use std::fmt;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
 use crate::value::ProtocolValue;
 
@@ -18,11 +18,8 @@ pub const RESERVED_NAMESPACE_PREFIX: &str = "musterbox.";
 pub const CUSTOM_NAMESPACE_PREFIX: &str = "developer.";
 
 /// Reserved extension namespaces.
-pub const RESERVED_NAMESPACES: &[&str] = &[
-    "musterbox.protocol",
-    "musterbox.sdk",
-    "musterbox.gameplay",
-];
+pub const RESERVED_NAMESPACES: &[&str] =
+    &["musterbox.protocol", "musterbox.sdk", "musterbox.gameplay"];
 
 /// Error for invalid extension namespaces.
 #[derive(Debug, Clone, PartialEq, Eq)]

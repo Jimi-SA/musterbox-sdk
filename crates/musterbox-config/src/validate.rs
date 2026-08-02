@@ -374,6 +374,8 @@ mod tests {
 
     fn minimal_config() -> MusterBoxConfig {
         MusterBoxConfig {
+            session: crate::SessionConfig::default(),
+            websocket: crate::WebSocketConfig::default(),
             schema_version: 1,
             game: crate::GameConfig {
                 game_id: "test-game".into(),
