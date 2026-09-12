@@ -81,11 +81,14 @@ func submit_event(event_type: String, payload: PackedByteArray) -> String:
 func poll_events(max_count: int = 10) -> Array:
 	return _sdk_node.poll_events(max_count) if _sdk_node != null else []
 
-func authenticate(game_id: String, player_context := {}) -> int:
-	return _sdk_node.authenticate(game_id, player_context) if _sdk_node != null else 1
+func authenticate(identifier: String, password: String) -> int:
+	return _sdk_node.authenticate(identifier, password) if _sdk_node != null else 1
 
 func logout() -> int:
 	return _sdk_node.logout() if _sdk_node != null else 0
+
+func refresh_session() -> int:
+	return _sdk_node.refresh_session() if _sdk_node != null else 0
 
 func get_status() -> Dictionary:
 	return _sdk_node.get_status() if _sdk_node != null else {}

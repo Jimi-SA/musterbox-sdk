@@ -139,12 +139,7 @@ pub struct SystemClock;
 
 impl StorageClock for SystemClock {
     fn now_ms(&self) -> u64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_else(|_| std::time::Duration::from_secs(0))
-            .as_millis()
-            .try_into()
-            .unwrap_or(u64::MAX)
+        musterbox_time::now_ms()
     }
 }
 

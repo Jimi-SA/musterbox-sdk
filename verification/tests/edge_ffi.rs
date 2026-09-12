@@ -21,7 +21,9 @@ fn config_json() -> CString {
             "schema_version": 1,
             "game": { "game_id": "ffi-game", "display_name": "FFI Test", "environment": "local" },
             "sdk": { "log_level": "info", "offline_buffering": true, "event_queue_capacity": 256, "shutdown_timeout_ms": 1000 },
-            "events": { "batch_size": 10, "flush_interval_ms": 500, "max_event_size_bytes": 65536 }
+            "events": { "batch_size": 10, "flush_interval_ms": 500, "max_event_size_bytes": 65536 },
+            "transport": { "request_timeout_ms": 1500, "connect_timeout_ms": 1500, "max_retry_attempts": 0 },
+            "auth": { "base_url_override": "http://127.0.0.1:1/api/v1", "device_id": "ffi-device", "clock_skew_grace_ms": 30000 }
         }"#,
     )
     .unwrap()
@@ -64,6 +66,14 @@ unsafe fn read_buffer(b: &MusterBoxBuffer) -> Vec<u8> {
 
 fn ok(result: MusterBoxFfiResult) {
     assert_eq!(result, MusterBoxFfiResult::MBX_FFI_OK);
+}
+
+fn free_status(status: MusterBoxFfiStatus) {
+    if !status.error_message.is_null() {
+        unsafe {
+            drop(CString::from_raw(status.error_message as *mut i8));
+        }
+    }
 }
 
 #[test]
@@ -167,25 +177,21 @@ fn destroy_null_is_safe() {
 fn authenticate_returns_session() {
     let h = make_handle();
     ok(start(h).result);
-    let gid = CString::new("ffi-game").unwrap();
+    let auth = CString::new(r#"{"identifier":"player@example.com","password":"hunter2"}"#).unwrap();
     let mut out = MusterBoxString { data: std::ptr::null(), length: 0 };
-    let s = unsafe {
-        musterbox_authenticate(h, gid.as_ptr(), gid.as_bytes().len(), std::ptr::null(), 0, &mut out)
-    };
-    ok(s.result);
-    let id = unsafe { read_string(&out) };
-    assert!(!id.is_empty());
-    unsafe { musterbox_string_free(out) };
+    let s = unsafe { musterbox_authenticate(h, auth.as_ptr(), auth.as_bytes().len(), &mut out) };
+    // Offline backend (unreachable loopback): real login fails cleanly.
+    assert_eq!(s.result, MusterBoxFfiResult::MBX_FFI_ERROR);
+    assert!(out.data.is_null());
+    free_status(s);
     unsafe { musterbox_destroy(h) };
 }
 
 #[test]
 fn authenticate_null_handle_guarded() {
-    let gid = CString::new("g").unwrap();
+    let auth = CString::new(r#"{"identifier":"p","password":"x"}"#).unwrap();
     let mut out = MusterBoxString { data: std::ptr::null(), length: 0 };
-    let s = unsafe {
-        musterbox_authenticate(std::ptr::null_mut(), gid.as_ptr(), gid.as_bytes().len(), std::ptr::null(), 0, &mut out)
-    };
+    let s = unsafe { musterbox_authenticate(std::ptr::null_mut(), auth.as_ptr(), auth.as_bytes().len(), &mut out) };
     assert_eq!(s.result, MusterBoxFfiResult::MBX_FFI_NULL_HANDLE);
 }
 

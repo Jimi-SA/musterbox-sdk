@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>MusterBox SDK — React Browser Example</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 56rem; line-height: 1.5; }
+  pre { background: #f4f4f5; padding: 1rem; border-radius: 8px; white-space: pre-wrap; }
+  code { background: #f4f4f5; padding: 0.1rem 0.3rem; border-radius: 4px; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "@musterbox/sdk-js": "/packages/sdk-js/src/index.js",
+    "@musterbox/sdk-wasm": "/packages/sdk-wasm/lib/musterbox_wasm.js"
+  }
+}
+</script>
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="/examples/browser-react/dist/app.js"></script>
+</body>
+</html>

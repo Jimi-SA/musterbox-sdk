@@ -32,6 +32,11 @@
       "displayName": "Advanced Integration",
       "description": "Advanced SDK integration with event logging UI and session management.",
       "path": "Samples~/AdvancedIntegration"
+    },
+    {
+      "displayName": "WebGL Integration",
+      "description": "WebGL browser integration driving the certified JS SDK through the jslib bridge.",
+      "path": "Samples~/WebGLIntegration"
     }
   ]
 }

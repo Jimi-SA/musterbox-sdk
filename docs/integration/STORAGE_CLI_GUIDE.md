@@ -2,363 +2,129 @@
 
 ## Overview
 
-The MusterBox SDK CLI provides storage inspection, maintenance, and recovery
-commands. All commands operate on a local SQLite journal database.
-
-## Global Options
+The MusterBox SDK CLI exposes storage inspection, verification, recovery,
+compaction, and fixture commands through the `musterbox storage` command group.
+All commands operate on a SQLite journal database or the in-memory journal.
 
 ```bash
-musterbox storage [OPTIONS] <COMMAND>
+musterbox storage <COMMAND>
 
-Options:
-  --db <PATH>           Path to SQLite database (default: ./musterbox.db)
-  --format <FORMAT>     Output format: text, json, jsonl (default: text)
-  --verbose             Enable verbose output
-  --dry-run             Show what would be done without making changes
+Commands:
+  inspect   Display storage diagnostics and event counts
+  verify    Verify database integrity and schema version
+  smoke     Run a full journal lifecycle smoke test
+  recover   Recover expired claims back to pending
+  compact   Run retention and compaction
+  fixtures  Load deterministic test fixture events
 ```
 
-## inspect — Database Inspection
+Each command that touches a database takes `--db <PATH>`. Omitting `--db`
+operates on the in-memory journal (except `verify`, `recover`, `compact`, and
+`fixtures`, which require a real database path).
 
-Display journal statistics and metadata.
+## inspect — Storage Diagnostics
 
-### Usage
+Display health and event counts from the journal.
 
 ```bash
 musterbox storage inspect
 musterbox storage inspect --db /var/lib/musterbox/events.db
-musterbox storage inspect --format json
+musterbox storage inspect --db ./events.db --json
 ```
 
-### Output
+### Output (text)
 
 ```
-MusterBox Event Journal
-═══════════════════════════════════════════
-  Database:     ./musterbox.db
-  Schema:       v3
-  Journal Mode: WAL
-  Page Size:    4096 bytes
-  Total Pages:  128
-  Disk Size:    512.0 KB
+MusterBox Storage — Diagnostics
 
-Event Counts:
-  PENDING:       42
-  CLAIMED:        3
-  ACKNOWLEDGED: 1,247
-  REJECTED:       8
-  DEAD_LETTER:    2
-  DISCARDED:     15
-  ──────────────
-  Total:       1,317
+  Status:          Healthy
+  Backend:         Sqlite
+  Schema version:  1 (latest: 1)
+  Migration:       applied
+  Writable:        true
 
-By Kind:
-  OutboundMessage:   980
-  InboundMessage:    290
-  SystemEvent:        47
+Event counts:
+  Pending:         7
+  Claimed:         0
+  Acknowledged:    0
+  Rejected:        0
+  Dead letter:     0
+  Discarded:       0
 
-Oldest Event:    14d 6h 32m ago
-Newest Event:    2m 14s ago
-
-Health: OK
+  Database size:   375 B
 ```
 
-### JSON Output
+### Output (JSON)
 
-```json
-{
-  "schema_version": 3,
-  "journal_mode": "WAL",
-  "disk_bytes": 524288,
-  "counts": {
-    "PENDING": 42,
-    "CLAIMED": 3,
-    "ACKNOWLEDGED": 1247,
-    "REJECTED": 8,
-    "DEAD_LETTER": 2,
-    "DISCARDED": 15
-  },
-  "oldest_event_age_secs": 1234567,
-  "health_status": "Healthy"
-}
-```
+`--json` emits a machine-readable report with `health` and `diagnostics`
+objects containing `schema_version`, per-state event counts, `database_bytes`,
+`oldest_pending_age_ms`, `expired_claims`, and `corruption_count`.
 
 ## verify — Integrity Verification
 
-Run integrity checks on the journal database.
-
-### Usage
+Check the database schema version and run `PRAGMA integrity_check`.
 
 ```bash
-musterbox storage verify
-musterbox storage verify --check-fingerprints
-musterbox storage verify --check-all
+musterbox storage verify --db ./events.db
 ```
 
-### Options
+Output confirms the schema version matches the expected `STORAGE_SCHEMA_VERSION`
+and the integrity check passed. Exit code is non-zero on failure.
 
-```
---check-fingerprints    Verify all event fingerprints (slow for large DBs)
---check-transitions     Verify state transition validity
---check-leases          Verify lease consistency
---check-all             Run all verification checks
-```
+## smoke — Journal Lifecycle Smoke Test
 
-### Output
-
-```
-Verification Report
-═══════════════════════════════════════════
-  Schema integrity:     PASS
-  Index integrity:      PASS
-  Foreign key checks:   PASS
-  Fingerprint scan:     PASS (1,317 events checked)
-  State transitions:    PASS
-  Lease consistency:    PASS
-  ─────────────────────────────────────────
-  Result: ALL CHECKS PASSED
-```
-
-### Failure Output
-
-```
-Verification Report
-═══════════════════════════════════════════
-  Schema integrity:     PASS
-  Fingerprint scan:     FAIL
-
-  Corrupt Records (3):
-    ID: 452  Kind: OutboundMessage  Error: fingerprint mismatch
-    ID: 891  Kind: InboundMessage   Error: truncated envelope
-    ID: 1204 Kind: SystemEvent      Error: invalid metadata JSON
-
-  Run 'musterbox storage recover' to handle corrupt records.
-```
-
-## smoke — Quick Health Check
-
-Fast health check without deep scanning.
-
-### Usage
+Runs a full append → claim → release → re-claim → acknowledge → reopen →
+verify lifecycle against a temporary database (or the in-memory journal when
+SQLite is disabled). Use it to validate that the storage stack works on the
+current machine.
 
 ```bash
 musterbox storage smoke
-musterbox storage smoke --quiet
 ```
 
-### Output
+## recover — Expired Claim Recovery
 
-```
-Smoke Test: PASS
-  Backend: SQLite
-  Events: 1,317
-  Disk: 512 KB
-  Health: OK
-```
-
-### Exit Codes
-
-| Code | Meaning              |
-|------|----------------------|
-| 0    | Healthy              |
-| 1    | Degraded             |
-| 2    | Corrupted            |
-| 3    | Backend unavailable  |
-
-## recover — Crash Recovery
-
-Recover from crashes, expired claims, and corruption.
-
-### Usage
+Return expired leases to `PENDING` so their events can be delivered again.
 
 ```bash
-musterbox storage recover
-musterbox storage recover --dry-run
-musterbox storage recover --force
-musterbox storage recover --dead-letter-corrupt
+musterbox storage recover --db ./events.db
 ```
 
-### Options
+Output reports `claims inspected`, `claims recovered`, and `claims unchanged`.
 
-```
---dry-run               Show recovery actions without applying them
---force                 Skip confirmation prompt
---dead-letter-corrupt   Move corrupt records to DEAD_LETTER instead of
-                        attempting repair
---max-retries <N>       Override max retry count for expired claims
-```
+## compact — Retention and Compaction
 
-### Output
-
-```
-Recovery Procedure
-═══════════════════════════════════════════
-
-Phase 1: Expired Claims
-  Found 3 claimed events with expired leases
-  Reverting to PENDING: 3 events
-
-Phase 2: Retry Limits
-  Event 201: retry_count=5 >= max(5), dead-lettering
-  Event 334: retry_count=5 >= max(5), dead-lettering
-  Dead-lettered: 2 events
-
-Phase 3: Integrity
-  Fingerprint check: 0 corrupt records
-  State consistency: OK
-
-Phase 4: Cleanup
-  Vacuum database: reclaimed 24 KB
-
-Recovery Complete
-  Reverted:   3 events
-  Dead-lettered: 2 events
-  Reclaimed:  24 KB
-```
-
-### Dry-Run Output
-
-```
-Recovery Procedure (DRY RUN)
-═══════════════════════════════════════════
-
-Would revert 3 expired claims to PENDING
-Would dead-letter 2 events exceeding retry limit
-Would vacuum database (reclaim ~24 KB)
-
-No changes applied.
-```
-
-## compact — Database Compaction
-
-Reclaim space by removing terminal events and vacuuming.
-
-### Usage
+Run retention pruning (terminal events past their retention window) and
+SQLite compaction.
 
 ```bash
-musterbox storage compact
-musterbox storage compact --dry-run
-musterbox storage compact --retention-days 30
-musterbox storage compact --keep-terminal false
-musterbox storage compact --vacuum-only
+musterbox storage compact --db ./events.db
+musterbox storage compact --db ./events.db --dry-run
 ```
 
-### Options
+`--dry-run` reports what would be removed and reclaimed without changing the
+database. Output shows per-state removal counts and database size before/after.
 
-```
---dry-run               Show compaction plan without executing
---retention-days <N>    Remove events older than N days (default: 90)
---keep-terminal <BOOL>  Whether to keep terminal events (default: true)
---vacuum-only           Only run VACUUM, skip event pruning
---min-free-bytes <N>    Minimum free space to reclaim before compacting
-```
+## fixtures — Test Fixture Events
 
-### Output
-
-```
-Compaction Report
-═══════════════════════════════════════════
-
-Before:
-  Total events:     1,317
-  Terminal events:  1,272
-  Disk usage:       512 KB
-
-Pruning (retention: 90 days):
-  ACKNOWLEDGED:    removed 847 events
-  REJECTED:         removed 8 events
-  DEAD_LETTER:      removed 2 events
-  DISCARDED:        removed 15 events
-  ──────────────────────────────
-  Total removed:    872 events
-
-After pruning:
-  Remaining events: 445
-  Terminal events:  400
-
-Vacuum:
-  Pages freed:     48
-  Space reclaimed: 192 KB
-
-After:
-  Total events:     445
-  Disk usage:       320 KB
-
-Compaction complete. Reclaimed 192 KB.
-```
-
-## fixtures — Test Data Management
-
-Generate or remove test data for development.
-
-### Usage
+Load deterministic fixture events for development and testing. Requires the
+explicit `--test-data` flag as a guard against accidental pollution of real
+databases.
 
 ```bash
-musterbox storage fixtures generate --count 100
-musterbox storage fixtures generate --count 10 --state PENDING
-musterbox storage fixtures clear
-musterbox storage fixtures summary
+musterbox storage fixtures --db ./events.db --test-data
 ```
 
-### Options
+The command appends a fixed set of fixture events (player move/join, session
+start, item pickup, chat, quest, achievement) to the journal.
 
-```
---count <N>         Number of fixtures to generate (default: 10)
---state <STATE>     Initial state for generated events
---conversation <ID> Target conversation ID
---kind <KIND>       Event kind (default: OutboundMessage)
---clear             Remove all fixture events
-```
+## Exit Codes
 
-### Generate Output
+Most commands print a human-readable report and exit `0` on success or `1` on
+failure. `--json` output is available on `inspect` for programmatic use.
 
-```
-Generated 100 fixture events
-  State distribution:
-    PENDING:     80
-    CLAIMED:     10
-    ACKNOWLEDGED: 10
-  Conversation IDs: 5 unique
-  Total size: ~40 KB
-```
+## Related Documents
 
-## Common Workflows
-
-### Daily Health Check
-
-```bash
-#!/bin/bash
-musterbox storage smoke --quiet
-if [ $? -ne 0 ]; then
-    echo "Storage unhealthy, running verify..."
-    musterbox storage verify --check-all
-    echo "Running recovery..."
-    musterbox storage recover --force
-fi
-```
-
-### Scheduled Compaction
-
-```bash
-#!/bin/bash
-# Run weekly via cron
-musterbox storage compact --retention-days 90 --dry-run
-read -p "Proceed with compaction? " confirm
-if [ "$confirm" = "y" ]; then
-    musterbox storage compact --retention-days 90
-fi
-```
-
-### Migration Verification
-
-```bash
-# After SDK upgrade
-musterbox storage inspect --format json | jq '.schema_version'
-musterbox storage verify --check-all
-musterbox storage smoke
-```
-
-### Debug Mode
-
-```bash
-RUST_LOG=musterbox_sdk::storage=debug musterbox storage inspect --verbose
-```
+- `docs/integration/STORAGE_API_GUIDE.md` — the `musterbox-storage` Rust API
+- `docs/integration/STORAGE_ERROR_CODES.md` — storage error codes
+- `docs/integration/OUTBOUND_PIPELINE_GUIDE.md` — how the pipeline uses the journal

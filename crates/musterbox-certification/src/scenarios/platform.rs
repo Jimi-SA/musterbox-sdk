@@ -1,4 +1,4 @@
-//! PLAT-001..006 — platform and packaging compatibility scenarios.
+//! PLAT-001..008 — platform and packaging compatibility scenarios.
 
 use sha2::{Digest, Sha256};
 
@@ -13,6 +13,43 @@ pub(crate) const UNITY_PACKAGE: &str = "com.musterbox.sdk";
 pub(crate) const GODOT_VERSIONS: &[&str] = &["4.2", "4.3"];
 pub(crate) const GODOT_MINIMUM: &str = "4.2";
 pub(crate) const GODOT_ADDON: &str = "musterbox";
+
+/// Certified JS/TS web SDK baseline: import-map + ES2020 web platform floor.
+/// Smoke-tested on Chromium (Playwright headless shell 151) and Node 20+.
+pub(crate) const JS_ENGINE_VERSIONS: &[&str] = &["Chromium 89+", "Firefox 108+", "Safari 16.4+"];
+pub(crate) const JS_MINIMUM: &str = "ES2020";
+pub(crate) const JS_PACKAGE: &str = "@musterbox/sdk-js";
+
+/// Certified Cocos Creator web versions (3.8.8 verified) and minimum.
+pub(crate) const COCOS_VERSIONS: &[&str] = &["3.8"];
+pub(crate) const COCOS_MINIMUM: &str = "3.8";
+pub(crate) const COCOS_PACKAGE: &str = "@musterbox/cocos";
+
+/// Certified Unreal Engine versions and minimum supported version. The
+/// Unreal adapter (24A) targets UE 5.3 minimum / 5.4 reference; it is
+/// verified by structural/boundary gates and contract, with full UBT
+/// compilation and interactive runs requiring an Unreal Engine install.
+pub(crate) const UNREAL_VERSIONS: &[&str] = &["5.3", "5.4"];
+pub(crate) const UNREAL_MINIMUM: &str = "5.3";
+pub(crate) const UNREAL_PACKAGE: &str = "MusterBox";
+
+/// Certified Defold versions and minimum supported version. The Defold
+/// adapter (27A/27B) targets Defold 1.6.5 minimum (LuaJIT 2.1 native /
+/// vanilla Lua 5.1 HTML5); it is verified by structural/boundary gates,
+/// the Lua harness, and contract — full compilation requires the Defold
+/// build server (ADR-094/095). The `1.7.x`/`1.8.x` entries are version
+/// lines, not tuples, so only `DEFOLD_MINIMUM` participates in ordering
+/// checks.
+pub(crate) const DEFOLD_VERSIONS: &[&str] = &["1.6.5", "1.7.x", "1.8.x"];
+pub(crate) const DEFOLD_MINIMUM: &str = "1.6.5";
+pub(crate) const DEFOLD_PACKAGE: &str = "musterbox-defold-1.0.0";
+
+/// Certified Bevy versions and minimum supported version. The Bevy adapter
+/// links the certified Rust crates directly (no FFI boundary), so the
+/// engine floor is the `bevy_app`/`bevy_ecs` dependency line.
+pub(crate) const BEVY_VERSIONS: &[&str] = &["0.19"];
+pub(crate) const BEVY_MINIMUM: &str = "0.19";
+pub(crate) const BEVY_CRATE: &str = "musterbox-bevy";
 
 /// Certified host platforms with their architectures.
 pub(crate) const PLATFORMS: &[(&str, &[&str])] = &[
@@ -123,8 +160,8 @@ pub(crate) fn sdk_build_metadata() -> crate::runner::CertificationResult {
                 musterbox_sdk::ABI_VERSION_MINOR,
                 musterbox_sdk::ABI_VERSION_PATCH
             );
-            if abi != "1.0.0" {
-                return Err(format!("abi '{abi}' must be 1.0.0"));
+            if abi != "1.2.0" {
+                return Err(format!("abi '{abi}' must be 1.2.0"));
             }
             if musterbox_protocol::ProtocolVersion::CURRENT.to_string() != "1.0" {
                 return Err("protocol version must be 1.0".into());
@@ -181,6 +218,54 @@ pub(crate) fn backend_requirements() -> crate::runner::CertificationResult {
             Ok(format!(
                 "backend >= {} with protocols {:?}",
                 BACKEND_MINIMUM_VERSION, BACKEND_PROTOCOL_VERSIONS
+            ))
+        },
+    )
+}
+
+/// PLAT-007 — Defold versions satisfy the minimum and package contract.
+pub(crate) fn defold_minimum_version() -> crate::runner::CertificationResult {
+    cert(
+        "PLAT-007",
+        "platform",
+        "Defold minimum version and package",
+        || {
+            if DEFOLD_VERSIONS.is_empty() {
+                return Err("no certified defold versions declared".into());
+            }
+            if !version_at_least(DEFOLD_MINIMUM, "1.6.5")? {
+                return Err("defold minimum must be at least 1.6.5".into());
+            }
+            if DEFOLD_PACKAGE != "musterbox-defold-1.0.0" {
+                return Err("defold package identifier mismatch".into());
+            }
+            Ok(format!(
+                "defold min {DEFOLD_MINIMUM}, {} version lines certified",
+                DEFOLD_VERSIONS.len()
+            ))
+        },
+    )
+}
+
+/// PLAT-008 — Bevy versions satisfy the minimum and crate contract.
+pub(crate) fn bevy_minimum_version() -> crate::runner::CertificationResult {
+    cert(
+        "PLAT-008",
+        "platform",
+        "Bevy minimum version and crate",
+        || {
+            if BEVY_VERSIONS.is_empty() {
+                return Err("no certified bevy versions declared".into());
+            }
+            if BEVY_MINIMUM != "0.19" {
+                return Err("bevy minimum must be 0.19".into());
+            }
+            if BEVY_CRATE != "musterbox-bevy" {
+                return Err("bevy crate identifier mismatch".into());
+            }
+            Ok(format!(
+                "bevy min {BEVY_MINIMUM}, {} versions certified",
+                BEVY_VERSIONS.len()
             ))
         },
     )

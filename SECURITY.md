@@ -3,8 +3,8 @@
 ## Supported Versions
 
 | Version | Supported |
-|---|---|
-| 0.1.x | Yes (active development) |
+|---|---|---|
+| 1.0.x | Yes (current) |
 
 ## Reporting Vulnerabilities
 

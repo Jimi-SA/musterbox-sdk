@@ -59,8 +59,8 @@ Checking environment...
   Unity: 2022.3.21f1 (detected)
 
 Diagnostics:
-  SDK version:     0.1.0
-  ABI version:     1.0.0
+  SDK version:     1.0.0
+  ABI version:     1.2.0
   Protocol:        1.0
 
 Recommendations:

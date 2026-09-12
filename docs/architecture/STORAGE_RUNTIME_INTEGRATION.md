@@ -2,288 +2,141 @@
 
 ## Overview
 
-The storage layer integrates with the MusterBox SDK runtime through a dedicated
-storage worker. This document describes how the runtime initializes, manages,
-and shuts down the storage subsystem, and how the storage mode affects overall
-system readiness.
+The storage layer plugs into the SDK through the outbound event pipeline
+(`OutboundPipeline` in `crates/musterbox-client/src/pipeline.rs`). Events
+submitted through the SDK handle are persisted to the configured `EventJournal`
+backend before transport delivery. This document describes how storage is
+initialized, how the runtime modes interact with it, and how recovery and
+compaction are triggered.
+
+## Where Storage Lives
+
+```
+  ┌──────────────────────────────────────────────────────────┐
+  │                   musterbox-sdk handle                    │
+  │                                                           │
+  │  ┌─────────────────────────────────────────────────────┐  │
+  │  │            OutboundPipeline (client crate)           │  │
+  │  │  submit_event() ──▶ EventJournal.append()            │  │
+  │  │                  ──▶ EventPlane (transport)          │  │
+  │  └──────────────┬──────────────────────┬───────────────┘  │
+  │                 │                      │                  │
+  │                 ▼                      ▼                  │
+  │        ┌─────────────────┐    ┌──────────────────┐        │
+  │        │ EventJournal     │    │  EventPlane (WS) │        │
+  │        │ (memory|sqlite)  │    │  transport       │        │
+  │        └─────────────────┘    └──────────────────┘        │
+  └──────────────────────────────────────────────────────────┘
+```
+
+The runtime crate (`musterbox-runtime`) is transport/storage-agnostic: it
+processes commands and events through a message bus and does not manage the
+journal. Storage lifecycle, recovery, and compaction are driven by the pipeline
+and the caller.
 
 ## Runtime Modes
 
-The SDK operates in two runtime modes. Storage integration differs between them:
+| Mode     | Description                              | Storage Behavior              |
+|----------|------------------------------------------|-------------------------------|
+| Manual   | Caller drives the event loop via `tick()` | No background activity; caller triggers recovery/compaction |
+| Threaded | Runtime spawns a background worker       | Background delivery loop; recovery is explicit |
 
-| Mode     | Description                              | Storage Behavior           |
-|----------|------------------------------------------|----------------------------|
-| Manual   | Caller drives the event loop explicitly  | No background threads      |
-| Threaded | Runtime spawns background workers        | Storage worker runs async  |
+In both modes, persistence is synchronous with `submit_event`/`append`; the
+journal is the durable record of events before any transport attempt.
+
+## Storage Lifecycle
 
 ```
-┌──────────────────────────────────────────────────────────┐
-│                     Runtime                              │
-│                                                          │
-│  ┌──────────────┐         ┌────────────────────────┐    │
-│  │ Message Bus   │◀───────▶│   Dispatch Loop        │    │
-│  └──────┬───────┘         └───────────┬────────────┘    │
-│         │                             │                  │
-│         │           ┌─────────────────┘                  │
-│         │           │                                    │
-│         ▼           ▼                                    │
-│  ┌──────────────────────────────┐                       │
-│  │       Storage Worker          │  (threaded only)     │
-│  │  ┌──────────┐ ┌───────────┐  │                       │
-│  │  │ Recovery │ │ Compaction│  │                       │
-│  │  └──────────┘ └───────────┘  │                       │
-│  └──────────────┬───────────────┘                       │
-│                 │                                        │
-│                 ▼                                        │
-│  ┌──────────────────────────────┐                       │
-│  │      EventJournal (backend)  │                       │
-│  └──────────────────────────────┘                       │
-└──────────────────────────────────────────────────────────┘
+  pipeline.new(journal, plane, session, config)
+       │
+       ▼
+  ┌──────────────────────┐
+  │ pipeline.start()      │
+  │ status: Running       │
+  └──────────┬───────────┘
+             │
+             ▼
+  ┌──────────────────────┐
+  │ submit_event(...)     │
+  │  → journal.append()   │  (durable before send)
+  │  → plane.send()       │
+  └──────────┬───────────┘
+             │
+             ▼
+  ┌──────────────────────┐
+  │ pipeline.stop()       │
+  │ flush, drain          │
+  │ journal.close()       │
+  └──────────────────────┘
 ```
-
-## Storage Worker
-
-The storage worker is the runtime component responsible for background storage
-operations. It runs only in threaded mode.
 
 ### Responsibilities
 
-1. **Startup recovery** — scan for expired claims and revert to PENDING.
-2. **Periodic compaction** — run compaction on a configurable schedule.
-3. **Health monitoring** — check journal health at regular intervals.
-4. **Retention enforcement** — prune terminal events exceeding retention age.
+1. **Persistence before delivery** — every submitted event is appended to the
+   journal before transport send.
+2. **Crash recovery** — expired claims are reverted by
+   `pipeline.recover_expired_claims()` / `journal.recover_expired_claims()`.
+3. **Retention & compaction** — run on demand via
+   `journal.run_retention()` / `journal.compact()` or the CLI
+   (`musterbox storage compact`).
 
-### Worker Lifecycle
+There is no background compaction thread; schedule compaction externally
+(e.g. cron) or call it explicitly during low-traffic windows.
 
-```
-  runtime.start()
-       │
-       ▼
-  ┌──────────────────┐
-  │ storage.init()    │
-  │ open database     │
-  │ run migrations    │
-  └────────┬─────────┘
-           │
-           ▼
-  ┌──────────────────┐
-  │ recovery.scan()   │
-  │ revert expired    │
-  │ claims to PENDING │
-  └────────┬─────────┘
-           │
-           ▼
-  ┌──────────────────┐
-  │ worker.start()    │
-  │ spawn background  │
-  │ tasks             │
-  └────────┬─────────┘
-           │
-           │  ... running ...
-           │
-           ▼
-  ┌──────────────────┐
-  │ runtime.stop()    │
-  │ worker.shutdown() │
-  │ flush pending     │
-  │ close database    │
-  └──────────────────┘
-```
+## Recovery
 
-## Readiness Modes
-
-The runtime supports three readiness modes that control how the storage layer
-affects startup behavior:
-
-### Durable-Required
-
-```
-  startup
-    │
-    ▼
-  open SQLite
-    │
-    ├─ success ──▶ ready
-    │
-    └─ failure ──▶ MBX-STORAGE-050 (Backend Unavailable)
-                   startup ABORTS
-```
-
-The runtime will not start unless a durable backend is available and healthy.
-This is the default for production builds.
-
-### Durable-Preferred
-
-```
-  startup
-    │
-    ▼
-  open SQLite
-    │
-    ├─ success ──▶ ready (durable)
-    │
-    └─ failure ──▶ fallback to MemoryJournal
-                   warn: durable storage unavailable
-                   ready (ephemeral)
-```
-
-The runtime prefers durable storage but falls back to in-memory if unavailable.
-Useful for development and testing environments.
-
-### Memory-Only
-
-```
-  startup
-    │
-    ▼
-  create MemoryJournal
-    │
-    └─ always ──▶ ready (ephemeral)
-```
-
-No persistence attempted. All events are lost on shutdown. Used exclusively
-for testing and sandboxing.
-
-## Manual Mode Integration
-
-In manual mode, the caller is responsible for all storage operations. The
-runtime does not spawn any background threads.
-
-```
-  let journal = SqliteJournal::open(path)?;
-  let mut runtime = Runtime::manual(journal);
-
-  // Caller drives each step:
-  runtime.recover()?;          // one-time startup recovery
-  runtime.append(event)?;      // append events explicitly
-  let lease = runtime.claim(10)?;  // claim events manually
-  runtime.acknowledge(lease)?;     // acknowledge delivery
-  runtime.compact()?;          // run compaction when needed
-  runtime.shutdown()?;         // close cleanly
-```
-
-### Manual Mode Responsibilities
-
-| Operation     | Who Calls    | When                      |
-|---------------|-------------|---------------------------|
-| Recovery      | Caller       | Once at startup           |
-| Append        | Caller       | On each outbound message  |
-| Claim         | Caller       | Before transport send     |
-| Acknowledge   | Caller       | After successful delivery |
-| Compact       | Caller       | Periodically or on demand |
-| Shutdown      | Caller       | At application exit       |
-
-## Threaded Mode Integration
-
-In threaded mode, the runtime manages storage automatically:
-
-```
-  let journal = SqliteJournal::open(path)?;
-  let runtime = Runtime::threaded(journal, config);
-
-  // Runtime handles:
-  // - startup recovery (blocking, completes before ready)
-  // - background compaction (periodic)
-  // - health checks (periodic)
-  // - graceful shutdown (drains pending work)
-
-  runtime.await_ready().await?;  // block until recovered
-  runtime.send(event).await?;    // append + dispatch
-```
-
-## Startup Sequence (Threaded)
-
-```
-  ┌─────────────────────────────────────────────────┐
-  │ Phase 1: INITIALIZATION                          │
-  │                                                   │
-  │  1. Resolve backend from feature flags            │
-  │  2. Open database / create memory store           │
-  │  3. Run schema migrations if needed               │
-  │  4. Verify schema version compatibility           │
-  └──────────────────────┬──────────────────────────┘
-                         │
-                         ▼
-  ┌─────────────────────────────────────────────────┐
-  │ Phase 2: RECOVERY                                │
-  │                                                   │
-  │  5. Scan for CLAIMED events with expired leases   │
-  │  6. Revert expired claims to PENDING              │
-  │  7. Check retry_count against max_retry_count     │
-  │  8. Dead-letter events exceeding retry limit      │
-  └──────────────────────┬──────────────────────────┘
-                         │
-                         ▼
-  ┌─────────────────────────────────────────────────┐
-  │ Phase 3: READY                                   │
-  │                                                   │
-  │  9. Signal runtime ready                          │
-  │ 10. Start background compaction timer             │
-  │ 11. Start health check timer                      │
-  │ 12. Accept new events and claims                  │
-  └─────────────────────────────────────────────────┘
-```
-
-## Shutdown Sequence
-
-```
-  ┌─────────────────────────────────────────────────┐
-  │ Phase 1: STOP ACCEPTING                          │
-  │                                                   │
-  │  1. Reject new append() calls                     │
-  │  2. Wait for in-flight append() calls to finish   │
-  └──────────────────────┬──────────────────────────┘
-                         │
-                         ▼
-  ┌─────────────────────────────────────────────────┐
-  │ Phase 2: DRAIN                                   │
-  │                                                   │
-  │  3. Wait for in-flight claim/ack operations       │
-  │  4. Cancel background timers                      │
-  └──────────────────────┬──────────────────────────┘
-                         │
-                         ▼
-  ┌─────────────────────────────────────────────────┐
-  │ Phase 3: CLOSE                                   │
-  │                                                   │
-  │  5. Flush any pending WAL writes (SQLite)         │
-  │  6. Close database connection                     │
-  │  7. Release file locks                            │
-  └─────────────────────────────────────────────────┘
-```
-
-## Error Handling During Runtime Integration
-
-| Phase      | Error                          | Runtime Action                 |
-|------------|--------------------------------|--------------------------------|
-| Init       | MBX-STORAGE-050                | Abort or fallback per mode     |
-| Recovery   | MBX-STORAGE-060                | Log warning, continue          |
-| Recovery   | MBX-STORAGE-040 (corrupt)      | Dead-letter corrupt records    |
-| Running    | MBX-STORAGE-070 (disk full)    | Pause appends, alert operator  |
-| Shutdown   | MBX-STORAGE-080 (flush fail)   | Retry 3x, then force close     |
-| Any        | MBX-STORAGE-001 (generic)      | Log and propagate to caller    |
-
-## Configuration
+Recovery of expired claims is available through the pipeline and journal:
 
 ```rust
-pub struct StorageConfig {
-    /// Readiness mode
-    pub readiness: ReadinessMode,
-    /// Maximum time to wait for recovery before aborting
-    pub recovery_timeout: Duration,
-    /// Compaction interval (threaded mode only)
-    pub compaction_interval: Duration,
-    /// Maximum events per claim batch
-    pub claim_batch_size: usize,
-    /// Lease duration for claimed events
-    pub lease_duration: Duration,
-    /// Maximum retry count before dead-lettering
-    pub max_retry_count: u32,
-}
+// Recover expired claims (returns number of claims reverted to pending)
+let recovered: u64 = pipeline.recover_expired_claims()?;
 
-pub enum ReadinessMode {
-    DurableRequired,
-    DurablePreferred,
-    MemoryOnly,
-}
+// Direct journal access
+let report = journal.recover_expired_claims(now_ms)?;
 ```
+
+Recovery is not automatic — the caller invokes it at startup (or on a
+schedule). It is idempotent and safe to call repeatedly.
+
+## Compaction
+
+Compaction is invoked on the journal directly:
+
+```rust
+use musterbox_storage::journal::EventJournal;
+
+let dry_run = journal.compact(now_ms, true)?;   // preview only
+let report  = journal.compact(now_ms, false)?;  // apply
+```
+
+or via the CLI:
+
+```bash
+musterbox storage compact --db ./data/musterbox.db --dry-run
+musterbox storage compact --db ./data/musterbox.db
+```
+
+## Shutdown
+
+Shutdown must drain pending work before closing the journal:
+
+1. Stop accepting new submissions (`pipeline.stop()`).
+2. Flush in-flight batches.
+3. Close the journal (`journal.close()`), which flushes and releases resources.
+4. The SDK handle's `shutdown(ShutdownMode::Graceful)` coordinates this
+   sequence for pipeline-backed configurations.
+
+## Readiness
+
+Readiness depends on whether the configured backend is available at startup:
+
+- **SQLite backend**: opening the database (and running schema migrations) is
+  synchronous; a failure surfaces as `MBX-STORAGE-003` (DatabaseOpenFailure).
+- **Memory backend**: always available; no persistence.
+
+## Related Documents
+
+- `docs/integration/STORAGE_API_GUIDE.md` — the `EventJournal` trait surface.
+- `docs/operations/STORAGE_RECOVERY.md` — crash recovery procedures.
+- `docs/operations/STORAGE_COMPACTION.md` — retention and compaction.
+- `docs/compatibility/STORAGE_SCHEMA_VERSIONING.md` — schema versioning.

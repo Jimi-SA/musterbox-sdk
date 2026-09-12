@@ -6,7 +6,7 @@
 //!
 //! This crate provides the final quality gate before a production release:
 //!
-//! - A deterministic, offline certification suite (52 tests, 9 categories)
+//! - A deterministic, offline certification suite (54 tests, 9 categories)
 //! - A smoke subset for fast pre-release checks
 //! - Per-category and single-test execution
 //! - A production-readiness verdict derived from the results
@@ -72,7 +72,7 @@ pub use suite::{TestCategory, TestSpec};
 pub use verdict::{CertificationVerdict, TestStatus};
 
 /// Number of certification tests in the default suite.
-pub const CERTIFICATION_TEST_COUNT: usize = 52;
+pub const CERTIFICATION_TEST_COUNT: usize = 54;
 
 /// The certification matrix schema version.
 pub const MATRIX_VERSION: &str = "1.0";
@@ -85,11 +85,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_suite_contains_52_tests() {
+    fn default_suite_contains_54_tests() {
         let suite = suite::default_suite();
         assert_eq!(suite.len(), CERTIFICATION_TEST_COUNT);
     }
-
     #[test]
     fn suite_covers_nine_categories() {
         let runner = CertificationRunner::new();
@@ -154,12 +153,12 @@ mod tests {
         assert_eq!(matrix.sdk_version, "1.0.0");
         assert_eq!(matrix.protocol_version, "1.0");
         assert_eq!(matrix.config_schema_version, 1);
-        assert_eq!(matrix.ffi_abi_version, "1.0.0");
-        assert_eq!(matrix.engines.len(), 2);
+        assert_eq!(matrix.ffi_abi_version, "1.2.0");
+        assert_eq!(matrix.engines.len(), 7);
         assert_eq!(matrix.platforms.len(), 5);
         assert_eq!(matrix.backend.minimum_version, BACKEND_MINIMUM_VERSION);
         assert_eq!(matrix.certification.total, CERTIFICATION_TEST_COUNT);
-        assert_eq!(matrix.known_limitations.len(), 3);
+        assert_eq!(matrix.known_limitations.len(), 6);
     }
 
     #[test]

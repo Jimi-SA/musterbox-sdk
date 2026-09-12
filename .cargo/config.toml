@@ -1,0 +1,15 @@
+[alias]
+xtask = "run -p xtask --"
+
+# Remap registry and rustup toolchain source paths so release binaries do not
+# leak the build machine's absolute paths in panic/track_caller locations. Both
+# prefixes are no-ops when the build machine differs (the registry hash is
+# stable across machines). Cargo intentionally omits --remap-path-prefix from
+# the cache key (rust-lang/cargo#14830), so this does not churn the shared
+# build cache.
+[build]
+rustflags = [
+    "--remap-path-prefix=/Users/mac/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f=/cargo/registry",
+    "--remap-path-prefix=/Users/mac/.rustup=/rustup",
+]
+

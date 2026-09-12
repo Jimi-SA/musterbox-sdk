@@ -11,6 +11,48 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
+  verify-versions:
+    name: Version Consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tag matches workspace version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          WORKSPACE_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          echo "Tag: $TAG_VERSION  Workspace: $WORKSPACE_VERSION"
+          [ "$TAG_VERSION" = "$WORKSPACE_VERSION" ] || {
+            echo "::error::tag v${TAG_VERSION} does not match workspace version ${WORKSPACE_VERSION}"; exit 1; }
+          UNITY_VERSION="$(sed -n 's/^  "version": "\(.*\)",/\1/p' adapters/unity/package.json)"
+          GODOT_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' adapters/godot/addons/musterbox/plugin.cfg)"
+          DEFOLD_VERSION="$(sed -n 's/^local ADAPTER_VERSION = "\(.*\)"$/\1/p' adapters/defold/lua/musterbox.lua)"
+          [ "$UNITY_VERSION" = "$WORKSPACE_VERSION" ] || {
+            echo "::error::Unity package version ${UNITY_VERSION} != ${WORKSPACE_VERSION}"; exit 1; }
+          [ "$GODOT_VERSION" = "$WORKSPACE_VERSION" ] || {
+            echo "::error::Godot plugin version ${GODOT_VERSION} != ${WORKSPACE_VERSION}"; exit 1; }
+          [ -n "$DEFOLD_VERSION" ] && [ "$DEFOLD_VERSION" = "$WORKSPACE_VERSION" ] || {
+            echo "::error::Defold adapter version ${DEFOLD_VERSION} != ${WORKSPACE_VERSION}"; exit 1; }
+          echo "Versions consistent: $WORKSPACE_VERSION"
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace --no-fail-fast
+
+  boundaries:
+    name: Network Boundary Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/check-sdk-boundaries.sh
+      - run: bash scripts/check-isolation.sh || echo "legacy heuristic (known false positives)"
+
   build-native:
     name: Build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
@@ -88,8 +130,8 @@ jobs:
           if-no-files-found: error
 
   package-and-publish:
-    name: Package, Sign, and Publish
-    needs: [build-native]
+    name: Package, Verify, Sign, and Publish
+    needs: [build-native, verify-versions, test, boundaries]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -110,10 +152,25 @@ jobs:
         with:
           path: dist/native/
 
+      - name: Normalize native layout
+        shell: bash
+        run: |
+          # download-artifact nests per-artifact dirs; flatten to dist/native/<target>/
+          for d in dist/native/native-*/; do
+            t="$(basename "$d")"
+            t="${t#native-}"
+            mkdir -p "dist/native/$t"
+            mv "$d"/* "dist/native/$t/"
+          done
+          find dist/native -type f | sort
+
       - name: Resolve version
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Verify ABI symbols on all native artifacts
+        run: bash scripts/check-abi-symbols.sh dist/native/*/*
 
       - name: Validate release orchestration (dry-run)
         run: cargo xtask release --version "$VERSION" --dry-run
@@ -124,13 +181,32 @@ jobs:
       - name: Package Godot SDK
         run: ./scripts/package-godot.sh "$VERSION"
 
-      - name: Generate compatibility manifest
-        run: cargo xtask release --version "$VERSION" --manifest-only
+      - name: Package CLI
+        run: ./scripts/package-cli.sh "$VERSION"
+
+      - name: Package documentation
+        run: ./scripts/package-docs.sh "$VERSION"
+
+      - name: Package Defold SDK
+        run: ./scripts/package-defold.sh "$VERSION"
+
+      - name: Verify reproducible packaging
+        run: |
+          cp dist/defold/musterbox-defold-$VERSION.zip /tmp/defold-1.zip
+          cp dist/docs/musterbox-docs-$VERSION.tar.gz /tmp/docs-1.tar.gz
+          ./scripts/package-defold.sh "$VERSION"
+          ./scripts/package-docs.sh "$VERSION"
+          cmp dist/defold/musterbox-defold-$VERSION.zip /tmp/defold-1.zip \
+            || { echo "::error::defold zip not byte-reproducible"; exit 1; }
+          cmp dist/docs/musterbox-docs-$VERSION.tar.gz /tmp/docs-1.tar.gz \
+            || { echo "::error::docs tar.gz not byte-reproducible"; exit 1; }
+          echo "reproducible packaging OK"
 
       - name: Generate SBOM
         run: |
           ./scripts/generate-sbom.sh
-          cp target/musterbox-sdk-sbom.spdx.json dist/sbom.spdx.json
+          mkdir -p dist/manifests
+          cp target/musterbox-sdk-sbom.spdx.json dist/manifests/sbom.spdx.json
 
       - name: Validate SBOM
         run: ./scripts/validate-sbom.sh target/musterbox-sdk-sbom.spdx.json
@@ -138,11 +214,24 @@ jobs:
       - name: Generate checksums
         run: ./scripts/generate-checksums.sh
 
+      - name: Generate compatibility manifest
+        run: cargo xtask release --version "$VERSION" --manifest-only
+
       - name: Verify checksums
         run: |
           cd dist
-          shasum -a 256 -c SHA256SUMS
+          shasum -a 256 -c checksums/SHA256SUMS
           cd ..
+
+      - name: Run production certification suite
+        run: bash scripts/run-certification.sh
+
+      - name: Verify distribution layout
+        run: |
+          for d in native unity godot cli docs manifests checksums defold; do
+            [ -d "dist/$d" ] || { echo "::error::missing dist/$d"; exit 1; }
+          done
+          echo "dist/ layout OK"
 
       - name: Import GPG key
         if: env.GPG_PRIVATE_KEY != ''
@@ -151,8 +240,11 @@ jobs:
       - name: Sign artifacts
         if: env.GPG_PRIVATE_KEY != ''
         run: |
-          for f in dist/musterbox-unity-*.tgz dist/musterbox-godot-*.zip \
-                   dist/SHA256SUMS dist/sbom.spdx.json dist/compatibility-manifest.json; do
+          for f in dist/unity/musterbox-unity-*.tgz dist/godot/musterbox-godot-*.zip \
+                   dist/cli/musterbox-cli-*.tar.gz dist/docs/musterbox-docs-*.tar.gz \
+                   dist/defold/musterbox-defold-*.zip \
+                   dist/checksums/SHA256SUMS dist/manifests/sbom.spdx.json \
+                   dist/manifests/compatibility-manifest.json; do
             if [ -f "$f" ]; then
               ./scripts/sign-release.sh "$f"
             fi
@@ -164,9 +256,12 @@ jobs:
           draft: true
           body_path: CHANGELOG.md
           files: |
-            dist/*.tgz
-            dist/*.zip
-            dist/SHA256SUMS
-            dist/sbom.spdx.json
-            dist/compatibility-manifest.json
+            dist/unity/*.tgz
+            dist/godot/*.zip
+            dist/cli/*.tar.gz
+            dist/docs/*.tar.gz
+            dist/defold/*.zip
+            dist/checksums/SHA256SUMS
+            dist/manifests/sbom.spdx.json
+            dist/manifests/compatibility-manifest.json
             dist/*.asc

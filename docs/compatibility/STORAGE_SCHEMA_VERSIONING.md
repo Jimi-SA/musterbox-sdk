@@ -2,22 +2,27 @@
 
 ## Overview
 
-The storage layer uses schema versioning to manage database evolution across SDK
-versions. Schema versions are independent of the SDK semantic version — a single
-SDK version may support multiple schema versions, and a schema version may be
-supported across multiple SDK versions.
+The storage layer tracks its SQLite database schema with a single monotonically
+increasing integer stored in the database itself. The current schema version is
+`STORAGE_SCHEMA_VERSION = 1` (see `crates/musterbox-storage/src/lib.rs`). Schema
+versioning is independent of the SDK semantic version: a database is migrated
+forward automatically when a newer schema is available, and the schema version
+is recorded so future releases can evolve the layout safely.
 
 ## Schema Version Tracking
 
-Each database stores its current schema version in a dedicated metadata table:
+Each database records its schema version in the `sdk_storage_metadata` table:
 
 ```sql
-CREATE TABLE _schema_meta (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL
+CREATE TABLE sdk_storage_metadata (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL DEFAULT 0
 );
 
-INSERT INTO _schema_meta (key, value) VALUES ('schema_version', '3');
+-- current version
+INSERT OR REPLACE INTO sdk_storage_metadata (key, value, updated_at)
+VALUES ('schema_version', '1', 0);
 ```
 
 ### Version Format
@@ -26,172 +31,115 @@ Schema versions are **monotonically increasing integers** starting from 1:
 
 ```
 SchemaVersion(1)  — initial schema
-SchemaVersion(2)  — added fingerprint column
-SchemaVersion(3)  — added retry_count, lease_expires
-SchemaVersion(4)  — added transition log table
-...
 ```
+
+### Applied Migrations
+
+Each applied migration is recorded in the `sdk_storage_migrations` table so
+startup can verify the exact set of migrations a database has been through:
+
+```sql
+CREATE TABLE sdk_storage_migrations (
+    version INTEGER PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    checksum TEXT NOT NULL,
+    applied_at INTEGER NOT NULL
+);
+```
+
+The initial release applies a single migration named `initial_schema` with a
+FNV-1a checksum of its SQL.
 
 ### Compatibility Matrix
 
 ```
 SDK Version   Supported Schema Versions   Default
 ────────────────────────────────────────────────────
-0.5.x         1, 2, 3                     3
-0.6.x         2, 3, 4                     4
-0.7.x         3, 4, 5                     5
-1.0.x         4, 5, 6                     6
-```
-
-## Version Independence
-
-Schema versions are independent of SDK versions for several reasons:
-
-1. **Migration testing**: Schema migrations can be tested independently.
-2. **Rollback safety**: Downgrading the SDK may still work with newer schemas.
-3. **Multi-version support**: Running mixed SDK versions in a cluster is safer.
-4. **Audit trail**: Schema changes are tracked separately from code changes.
-
-```
-  ┌─────────────────────────────────────────────────┐
-  │           Version Independence                   │
-  │                                                   │
-  │  SDK v0.5.0  ──supports──▶  Schema v1, v2, v3   │
-  │  SDK v0.6.0  ──supports──▶  Schema v2, v3, v4   │
-  │  SDK v0.7.0  ──supports──▶  Schema v3, v4, v5   │
-  │                                                   │
-  │  Schema v3 is supported by SDK v0.5, v0.6, v0.7  │
-  └─────────────────────────────────────────────────┘
+1.0.x         >= 1                        1
 ```
 
 ## Migration Strategy
 
 ### Forward Migrations (Upgrade)
 
-Migrations run automatically when a newer SDK opens an older database:
+Migrations run automatically and transactionally when a newer SDK opens an
+older (or fresh) database:
 
 ```
-  SDK v0.7 opens database with schema v2
+  SDK 1.0.0 opens database with schema v0 (unversioned or fresh)
        │
        ▼
-  ┌──────────────────────┐
-  │ Read current version  │
-  │ schema_version = 2    │
-  └──────────┬───────────┘
-             │
-             ▼
-  ┌──────────────────────┐
-  │ Determine target      │
-  │ target = 5 (SDK max)  │
-  └──────────┬───────────┘
-             │
-             ▼
-  ┌──────────────────────┐
-  │ Run migration 2→3     │
-  │ Run migration 3→4     │
-  │ Run migration 4→5     │
-  └──────────┬───────────┘
-             │
-             ▼
-  ┌──────────────────────┐
-  │ Update schema_version │
-  │ to 5                  │
-  └──────────────────────┘
+  ┌──────────────────────────┐
+  │ Read current version      │
+  │ (0 if never versioned)    │
+  └────────────┬─────────────┘
+               │
+               ▼
+  ┌──────────────────────────┐
+  │ version >= SDK target?    │
+  │   yes → ready             │
+  │   no  → migrate forward   │
+  └────────────┬─────────────┘
+               │
+               ▼
+  ┌──────────────────────────┐
+  │ Apply migration 0→1       │
+  │ (initial_schema, tx)      │
+  │ Record in migrations log  │
+  │ Set schema_version = 1    │
+  └────────────┬─────────────┘
+               │
+               ▼
+            ready
 ```
 
 ### Migration Rules
 
-1. **Migrations are sequential**: 2→3, then 3→4, never skip.
-2. **Migrations are idempotent**: Running the same migration twice is safe.
-3. **Migrations are transactional**: Each migration runs in a single transaction.
-4. **Migrations are logged**: Each completed migration is recorded in
-   `_migration_log`.
-5. **Migrations are tested**: Every migration path is covered by integration
-   tests.
+1. **Migrations are sequential**: 0→1, then 1→2, never skip.
+2. **Migrations are transactional**: each migration runs inside a single
+   transaction; a failure rolls the database back to its previous schema.
+3. **Migrations are recorded**: each completed migration is inserted into
+   `sdk_storage_migrations` with its version, name, and checksum.
+4. **Migrations are checksummed**: the migration SQL's FNV-1a hash is stored so
+   a tampered or divergent migration is detectable.
 
-### Migration Table
-
-```sql
-CREATE TABLE _migration_log (
-    id            INTEGER PRIMARY KEY,
-    from_version  INTEGER NOT NULL,
-    to_version    INTEGER NOT NULL,
-    started_at    TEXT NOT NULL,
-    completed_at  TEXT,
-    status        TEXT NOT NULL  -- 'running', 'completed', 'failed'
-);
-```
-
-### Migration Execution Flow
+### Migration Execution Flow (v0 → v1)
 
 ```
   BEGIN TRANSACTION;
        │
-       ├─▶ INSERT INTO _migration_log (from_version, to_version, status)
-       │   VALUES (2, 3, 'running');
+       ├─▶ CREATE TABLE IF NOT EXISTS sdk_storage_metadata (...)
+       ├─▶ CREATE TABLE IF NOT EXISTS sdk_storage_migrations (...)
+       ├─▶ CREATE TABLE IF NOT EXISTS sdk_event_journal (...)
+       ├─▶ CREATE INDEX IF NOT EXISTS ...  -- journal indexes
        │
-       ├─▶ ALTER TABLE events ADD COLUMN retry_count INTEGER DEFAULT 0;
+       ├─▶ INSERT INTO sdk_storage_migrations
+       │   VALUES (1, 'initial_schema', <checksum>, <now_ms>)
        │
-       ├─▶ ALTER TABLE events ADD COLUMN lease_expires TEXT;
-       │
-       ├─▶ UPDATE _schema_meta SET value = '3' WHERE key = 'schema_version';
-       │
-       ├─▶ UPDATE _migration_log SET status = 'completed', completed_at = NOW()
-       │   WHERE status = 'running';
+       ├─▶ INSERT OR REPLACE INTO sdk_storage_metadata
+       │   VALUES ('schema_version', '1', <now_ms>)
        │
   COMMIT;
 ```
 
-## Downgrade Handling
+### Adding a New Schema Version
 
-### Safe Downgrades
+When a future SDK release needs to change the database layout:
 
-If a newer SDK opens a database with a newer schema, it may operate in
-read-only mode:
+1. Bump `SCHEMA_VERSION` in `crates/musterbox-storage/src/sqlite.rs`.
+2. Add the next migration SQL and run it inside the transaction when
+   `current < SCHEMA_VERSION`.
+3. Record the migration in `sdk_storage_migrations`.
+4. Add integration tests: open a v1 database, verify migration to the new
+   version; verify data survives the migration.
+5. Keep migrations forward-only; never remove an applied migration.
 
-```
-  SDK v0.6 opens database with schema v5
-       │
-       ▼
-  ┌──────────────────────┐
-  │ Schema v5 > SDK max   │
-  │ (v4)                  │
-  └──────────┬───────────┘
-             │
-             ▼
-  ┌──────────────────────┐
-  │ Open in read-only     │
-  │ mode                   │
-  │                        │
-  │ Operations available:  │
-  │  ✓ read events        │
-  │  ✓ verify integrity   │
-  │  ✓ inspect health     │
-  │                        │
-  │ Operations blocked:    │
-  │  ✗ append             │
-  │  ✗ claim              │
-  │  ✗ compact            │
-  │  ✗ migrate            │
-  └──────────────────────┘
-```
+### Migration Naming Convention
 
-### Unsafe Downgrades
-
-If an older SDK opens a database with a newer schema, and the schema has
-breaking changes:
+Migrations are named for the schema they install:
 
 ```
-  SDK v0.5 opens database with schema v5
-       │
-       ▼
-  ┌──────────────────────┐
-  │ MBX-STORAGE-035       │
-  │ SchemaIncompatible     │
-  │                        │
-  │ "Database schema v5    │
-  │  requires SDK >= v0.7" │
-  └──────────────────────┘
+initial_schema        — v0 → v1 (initial release)
 ```
 
 ## Version Detection at Startup
@@ -201,113 +149,45 @@ breaking changes:
   │ Startup Version Check                            │
   ├─────────────────────────────────────────────────┤
   │                                                   │
-  │ 1. Open database file                             │
-  │ 2. Read _schema_meta.schema_version               │
-  │ 3. Compare to SDK supported range                 │
-  │                                                   │
-  │ ┌───────────────────────────────────────────┐    │
-  │ │ version < SDK min    → migrate forward    │    │
-  │ │ version = SDK max    → ready              │    │
-  │ │ SDK min ≤ v ≤ SDK max → ready            │    │
-  │ │ version > SDK max    → read-only or error │    │
-  │ └───────────────────────────────────────────┘    │
+  │ 1. Open (or create) database file                 │
+  │ 2. Read sdk_storage_metadata.schema_version       │
+  │    (0 if the table/key is absent)                 │
+  │ 3. If current < SCHEMA_VERSION → migrate forward  │
+  │    transactionally and record the migration       │
+  │ 4. If current >= SCHEMA_VERSION → ready           │
   │                                                   │
   └─────────────────────────────────────────────────┘
 ```
 
-## Migration Naming Convention
+## Error Handling
 
-Migrations follow the pattern:
-
-```
-migrate_v{FROM}_to_v{TO}
-```
-
-Examples:
-- `migrate_v1_to_v2` — adds fingerprint column
-- `migrate_v2_to_v3` — adds retry_count, lease_expires
-- `migrate_v3_to_v4` — adds transition log table
-
-## Schema Documentation
-
-Each schema version has a companion documentation file:
-
-```
-src/storage/sqlite/schema/
-├── v1.rs    # Initial schema
-├── v2.rs    # Added fingerprint
-├── v3.rs    # Added retry/lease
-├── v4.rs    # Added transition log
-└── mod.rs   # Migration dispatcher
-```
-
-## Adding a New Schema Version
-
-### Checklist
-
-1. Define the new schema in `v{N}.rs`
-2. Write migration from v{N-1} to v{N} in `migrate_v{N-1}_to_v{N}`
-3. Update `schema_version()` return value
-4. Add integration test: open v{N-1} database, verify migration to v{N}
-5. Add integration test: open v{N} database with SDK that supports v{N}
-6. Update compatibility matrix in documentation
-7. Ensure backward compatibility with N-1 where possible
-
-### Example Migration
-
-```rust
-pub fn migrate_v3_to_v4(conn: &Connection) -> Result<()> {
-    conn.execute_batch("
-        BEGIN TRANSACTION;
-
-        CREATE TABLE IF NOT EXISTS event_transitions (
-            id            INTEGER PRIMARY KEY AUTOINCREMENT,
-            event_id      INTEGER NOT NULL REFERENCES events(id),
-            from_state    TEXT NOT NULL,
-            to_state      TEXT NOT NULL,
-            timestamp     TEXT NOT NULL,
-            reason        TEXT
-        );
-
-        CREATE INDEX idx_transitions_event
-            ON event_transitions(event_id);
-
-        INSERT INTO _schema_meta (key, value)
-            VALUES ('schema_version', '4')
-            ON CONFLICT(key) DO UPDATE SET value = '4';
-
-        INSERT INTO _migration_log (from_version, to_version, status, started_at, completed_at)
-            VALUES (3, 4, 'completed', datetime('now'), datetime('now'));
-
-        COMMIT;
-    ")?;
-
-    Ok(())
-}
-```
+| Condition                      | Behavior                                        |
+|--------------------------------|-------------------------------------------------|
+| Migration SQL fails            | `MBX-STORAGE-004` (`MigrationFailure`); open aborts |
+| Database opens read-only       | `MBX-STORAGE-022` (`ReadOnlyStorage`)           |
+| Metadata table unusable        | `MBX-STORAGE-004` (`MigrationFailure`)          |
 
 ## Testing Strategy
 
-### Per-Migration Tests
+### Migration Tests
 
-Each migration has a test that:
-1. Creates a database at the source schema version
-2. Inserts sample data
-3. Runs the migration
-4. Verifies data integrity after migration
-5. Verifies schema version updated correctly
+Tests verify:
+1. A fresh database is migrated to the current `SCHEMA_VERSION` on open.
+2. A database already at the current version opens without re-running
+   migrations.
+3. Sample data inserted before a migration survives the migration.
+4. The migrations table accurately reflects applied migrations.
+5. A failed migration rolls back and leaves the database usable.
 
 ### Cross-Version Tests
 
 Integration tests verify:
-1. SDK N can open database from SDK N-1
-2. SDK N can open database from SDK N-2 (if supported)
-3. Downgrading SDK N to N-1 with schema N database
-4. Read-only mode for schema ahead of SDK version
+1. SDK N can open a database from SDK N-1 and migrate it forward.
+2. Re-opening a migrated database is a no-op (version check short-circuits).
 
-### Migration Reversal Tests
+## Relationship to Other Documents
 
-While migrations are forward-only, tests verify:
-1. Each migration is idempotent
-2. Partial migration recovery (transaction rollback)
-3. Migration log accurately reflects completed migrations
+- See `docs/compatibility/COMPATIBILITY_MATRIX.md` for the SDK/ABI/protocol
+  compatibility contract.
+- See `docs/integration/STORAGE_API_GUIDE.md` for the storage API surface.
+- See `docs/integration/STORAGE_ERROR_CODES.md` for storage error codes.

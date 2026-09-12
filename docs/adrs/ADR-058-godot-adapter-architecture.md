@@ -60,6 +60,11 @@ We adopt the `gdext` crate as the sole bridge between Rust and Godot 4. The adap
 - **`gdext` version coupling**: The adapter is tied to a specific `gdext` version, which must match the Godot 4 minor version.
 - **Limited Godot 3 support**: Godot 3 is not supported (GDNative is deprecated).
 - **Editor restart**: Changes to the `.gdextension` library require a Godot editor restart.
+- **Unsafe boundary**: `gdext` requires `unsafe impl ExtensionLibrary` at the extension entry
+  point. The godot crate is therefore a sanctioned `unsafe_code` exception, mirroring the
+  `musterbox-ffi` / `musterbox-native` / `musterbox-wasm` interop surfaces (declared via
+  `[lints.rust] unsafe_code = "allow"` in `adapters/godot/rust/Cargo.toml`). All SDK calls
+  remain safe; unsafe is confined to the gdext glue.
 
 ### Risks
 

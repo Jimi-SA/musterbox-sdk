@@ -1,7 +1,9 @@
 # SDK Lifecycle
 
 ```
-Uninitialized → Initialized → Running → ShuttingDown → ShutDown
+Uninitialized → Starting → Running → Stopping → Stopped
+                        ↘ Degraded → ...
+                        ↘ Failed
 ```
 
 ## Phases
@@ -22,38 +24,47 @@ let sdk = MusterBoxSdk::initialize(validated_config)?;
 sdk.start()?;
 ```
 
-- Transitions to `Running`.
+- Transitions through `Starting` to `Running`.
 - Opens storage, connects transport.
 - Begins event buffering.
 
 ### 3. Active use
 
 ```rust
-sdk.submit_event("event_type", b"payload")?;   // Queue event
-sdk.poll_events(100)?;                          // Drain pending events
-sdk.tick(budget)?;                              // Advance internal clock
-let status = sdk.status()?;                     // Snapshot state
-let diag = sdk.diagnostics_json()?;             // JSON diagnostics
+sdk.authenticate(identifier, password)?;        // Establish session
+sdk.submit_event("event_type", b"payload")?;    // Queue event
+sdk.poll_events(100);                           // Drain pending events
+sdk.tick(TickBudget::default())?;               // Advance internal clock
+let status = sdk.status();                      // Snapshot state
+let diag = sdk.diagnostics_json();              // JSON diagnostics
 ```
 
 ### 4. Shutdown
 
 ```rust
 sdk.shutdown(ShutdownMode::Graceful)?;   // Flush + wait
-sdk.shutdown(ShutdownMode::Forced)?;     // Immediate close
+sdk.shutdown(ShutdownMode::Immediate)?;  // Immediate close
 ```
 
 - Drains event queue (graceful only).
 - Closes transport connection.
 - Closes storage.
-- Transitions to `ShutDown`.
+- Transitions to `Stopped`.
 
 ## State transitions
 
 | From | To | Trigger |
 |---|---|---|
-| Uninitialized | Initialized | `MusterBoxSdk::initialize` |
-| Initialized | Running | `start()` |
-| Running | ShuttingDown | `shutdown()` |
-| ShuttingDown | ShutDown | Internal completion |
-| Any | ShutDown | `shutdown(Forced)` / drop |
+| Uninitialized | Starting | `MusterBoxSdk::initialize` |
+| Starting | Running | `start()` |
+| Running | Stopping | `shutdown()` |
+| Stopping | Stopped | Internal completion |
+| Running | Degraded | Transport/storage degraded |
+| Any | Stopped | `shutdown(Immediate)` / drop |
+| Any | Failed | Unrecoverable error |
+
+## Session status
+
+`SessionStatus` reports whether a session is authenticated and the SDK-owned
+`session_id` (empty until `authenticate` succeeds). Consumers must read it from
+here rather than fabricate a session identifier.

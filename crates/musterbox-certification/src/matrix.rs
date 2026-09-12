@@ -10,8 +10,11 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::scenarios::platform::{
-    BACKEND_MINIMUM_VERSION, BACKEND_PROTOCOL_VERSIONS, GODOT_ADDON, GODOT_MINIMUM, GODOT_VERSIONS,
-    PLATFORMS, UNITY_MINIMUM, UNITY_PACKAGE, UNITY_VERSIONS,
+    BACKEND_MINIMUM_VERSION, BACKEND_PROTOCOL_VERSIONS, BEVY_CRATE, BEVY_MINIMUM, BEVY_VERSIONS,
+    COCOS_MINIMUM, COCOS_PACKAGE, COCOS_VERSIONS, DEFOLD_MINIMUM, DEFOLD_PACKAGE, DEFOLD_VERSIONS,
+    GODOT_ADDON, GODOT_MINIMUM, GODOT_VERSIONS, JS_ENGINE_VERSIONS, JS_MINIMUM, JS_PACKAGE,
+    PLATFORMS, UNITY_MINIMUM, UNITY_PACKAGE, UNITY_VERSIONS, UNREAL_MINIMUM, UNREAL_PACKAGE,
+    UNREAL_VERSIONS,
 };
 use crate::verdict::CertificationVerdict;
 use crate::{CERTIFICATION_TEST_COUNT, MATRIX_VERSION};
@@ -119,6 +122,54 @@ pub fn generate_compatibility_matrix(
             addon: Some(GODOT_ADDON.to_string()),
         },
     );
+    engines.insert(
+        "js".to_string(),
+        EngineEntry {
+            versions: JS_ENGINE_VERSIONS
+                .iter()
+                .map(|v| (*v).to_string())
+                .collect(),
+            minimum: JS_MINIMUM.to_string(),
+            package: Some(JS_PACKAGE.to_string()),
+            addon: None,
+        },
+    );
+    engines.insert(
+        "cocos".to_string(),
+        EngineEntry {
+            versions: COCOS_VERSIONS.iter().map(|v| (*v).to_string()).collect(),
+            minimum: COCOS_MINIMUM.to_string(),
+            package: Some(COCOS_PACKAGE.to_string()),
+            addon: None,
+        },
+    );
+    engines.insert(
+        "unreal".to_string(),
+        EngineEntry {
+            versions: UNREAL_VERSIONS.iter().map(|v| (*v).to_string()).collect(),
+            minimum: UNREAL_MINIMUM.to_string(),
+            package: Some(UNREAL_PACKAGE.to_string()),
+            addon: None,
+        },
+    );
+    engines.insert(
+        "defold".to_string(),
+        EngineEntry {
+            versions: DEFOLD_VERSIONS.iter().map(|v| (*v).to_string()).collect(),
+            minimum: DEFOLD_MINIMUM.to_string(),
+            package: Some(DEFOLD_PACKAGE.to_string()),
+            addon: None,
+        },
+    );
+    engines.insert(
+        "bevy".to_string(),
+        EngineEntry {
+            versions: BEVY_VERSIONS.iter().map(|v| (*v).to_string()).collect(),
+            minimum: BEVY_MINIMUM.to_string(),
+            package: Some(BEVY_CRATE.to_string()),
+            addon: None,
+        },
+    );
 
     let mut platforms = BTreeMap::new();
     for (name, architectures) in PLATFORMS {
@@ -164,6 +215,9 @@ pub fn generate_compatibility_matrix(
         known_limitations: vec![
             "WebSocket connectivity requires a network connection and is not exercised by the offline certification suite".to_string(),
             "Unity and Godot adapter packages are verified by contract; interactive engine runs require on-device validation".to_string(),
+            "Web adapters (browser JS/TS/React/Vue, Godot HTML5, Cocos Creator web) are smoke-tested in Chromium via Playwright headless shell; Firefox/Safari import-map behavior is untested".to_string(),
+            "Unreal adapter (24A) is verified by structural/boundary gates and contract; full UBT compilation and interactive runs require an Unreal Engine install".to_string(),
+            "Defold adapter (27A/27D) is verified by structural/boundary gates, the Lua harness, and contract; full compilation requires the Defold build server (ADR-094/095)".to_string(),
             "Backend-side behaviors are validated against the protocol contract rather than a live server".to_string(),
         ],
     }

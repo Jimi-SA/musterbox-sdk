@@ -5,7 +5,7 @@
 # compatibility matrix, and writes the Markdown certification report.
 #
 # Exit code:
-#   0 — verdict is PRODUCTION READY (all 52 tests passed)
+#   0 — verdict is PRODUCTION READY (all 54 tests passed)
 #   1 — verdict is NOT READY (any test failed or errored)
 #   2 — tooling error (build failure, missing binary, etc.)
 

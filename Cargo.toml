@@ -14,15 +14,19 @@ members = [
     "crates/musterbox-transport",
     "crates/musterbox-session",
     "crates/musterbox-event-plane",
+    "crates/musterbox-native",
     "crates/musterbox-sdk",
+    "crates/musterbox-time",
     "crates/musterbox-diagnostics",
     "crates/musterbox-certification",
     "crates/musterbox-e2e",
+    "crates/musterbox-wasm",
     "adapters/godot/rust",
+    "adapters/bevy",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.85.0"
 authors = ["MusterBox Team"]

@@ -317,6 +317,52 @@ impl Default for SessionConfig {
     }
 }
 
+/// Authentication configuration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuthConfig {
+    /// Override the backend authentication API base URL
+    /// (e.g. `https://api.musterbox.com/api/v1`). When unset the SDK derives
+    /// the auth base URL from the environment's control-plane base URL plus
+    /// the `/api/v1` backend prefix.
+    #[serde(default)]
+    pub base_url_override: Option<String>,
+    /// Default device identifier sent with login/refresh/logout requests.
+    #[serde(default)]
+    pub device_id: Option<String>,
+    /// Default human-readable device name.
+    #[serde(default)]
+    pub device_name: Option<String>,
+    /// Default device OS description.
+    #[serde(default)]
+    pub device_os: Option<String>,
+    /// Default location sent with login requests.
+    #[serde(default)]
+    pub location: Option<String>,
+    /// Request a persistent (offline) refresh token so the session can be
+    /// restored after a restart on trusted devices.
+    #[serde(default = "defaults::auth_one_click")]
+    pub one_click: bool,
+    /// Clock-skew grace applied when deriving token expiry from JWT `exp`
+    /// claims, in milliseconds. Tokens are treated as expiring this much
+    /// earlier than their signed `exp` to tolerate client/server clock drift.
+    #[serde(default = "defaults::auth_clock_skew_grace_ms")]
+    pub clock_skew_grace_ms: u64,
+}
+
+impl Default for AuthConfig {
+    fn default() -> Self {
+        Self {
+            base_url_override: None,
+            device_id: None,
+            device_name: None,
+            device_os: None,
+            location: None,
+            one_click: defaults::auth_one_click(),
+            clock_skew_grace_ms: defaults::auth_clock_skew_grace_ms(),
+        }
+    }
+}
+
 /// Root SDK configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MusterBoxConfig {
@@ -326,6 +372,9 @@ pub struct MusterBoxConfig {
     /// Session security configuration.
     #[serde(default)]
     pub session: SessionConfig,
+    /// Authentication configuration.
+    #[serde(default)]
+    pub auth: AuthConfig,
     /// Configuration schema version.
     pub schema_version: u32,
     /// Game configuration.

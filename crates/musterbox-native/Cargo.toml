@@ -1,0 +1,15 @@
+[package]
+name = "musterbox-native"
+description = "MusterBox SDK native probes — the only sanctioned libc surface in the SDK core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints.rust]
+unsafe_code = "allow"
+
+[dependencies]
+libc = "0.2"

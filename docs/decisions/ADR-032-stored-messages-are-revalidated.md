@@ -71,7 +71,7 @@ Every event read from the journal is revalidated before processing:
   +------------------------+
   | 5. Validate state       |
   |    transition           |
-  |    FAIL -> MBX-STORAGE-041 |
+  |    FAIL -> MBX-STORAGE-009 |
   +-----------+------------+
               |
               v
@@ -88,7 +88,7 @@ Every event read from the journal is revalidated before processing:
 | Envelope deserializes | MBX-STORAGE-007    | High     |
 | Fingerprint matches  | MBX-STORAGE-008    | Critical |
 | Metadata JSON valid  | MBX-STORAGE-007    | High     |
-| State transition valid | MBX-STORAGE-041  | High     |
+| State transition valid | MBX-STORAGE-009  | High     |
 
 ### What Revalidation Does NOT Check
 

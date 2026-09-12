@@ -1,0 +1,10 @@
+PASS adapter-available
+PASS initialized
+PASS initialized-state — { "initialized": true, "state": "uninitialized", "version": "1.0.0", "environment": "local" }
+PASS started — running
+PASS submit-event — { "accepted": true, "kind": "godot:command", "payload": { "n": 1 } }
+PASS tick — { "commands_processed": 1, "events_emitted": 1, "timers_executed": 0, "remaining_command_depth": 0, "remaining_event_depth": 3, "has_more_work": true, "state_changed": false, "errors": [] }
+PASS poll-events — events=3
+PASS diagnostics
+PASS auth-offline-rejected — { "error": { "code": "OFFLINE", "message": "stub: no backend" } }
+PASS shutdown

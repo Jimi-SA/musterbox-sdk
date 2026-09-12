@@ -25,7 +25,7 @@ A `DiagnosticBundle` serializes to the following JSON structure:
 {
   "id": "gen-20260731120000",
   "created_at": "1785500000.000",
-  "sdk_version": "0.1.0",
+  "sdk_version": "1.0.0",
   "system_info": {
     "os": "macos",
     "os_version": "unix",

@@ -1,0 +1,26 @@
+{
+  "name": "@musterbox/sdk-wasm",
+  "version": "1.0.0",
+  "description": "MusterBox SDK — certified WebAssembly runtime and wasm-bindgen JS glue (web target)",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "main": "lib/index.js",
+  "module": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "import": "./lib/index.js"
+    }
+  },
+  "files": [
+    "lib"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

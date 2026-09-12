@@ -41,7 +41,7 @@ We define six explicit event states with an enforced transition matrix:
 │  PENDING ──discard()──▶ DISCARDED                    │
 │  CLAIMED ──discard()──▶ DISCARDED                    │
 │                                                       │
-│  CLAIMED ──(expired)──▶ PENDING (auto-recovery)      │
+│  CLAIMED ──(expired)──▶ PENDING (explicit recovery)  │
 │                                                       │
 └─────────────────────────────────────────────────────┘
 ```
@@ -54,7 +54,7 @@ We define six explicit event states with an enforced transition matrix:
 | CLAIMED        | Leased to a worker, actively being processed   |
 | ACKNOWLEDGED   | Successfully processed. Terminal.              |
 | REJECTED       | Permanently failed. Terminal.                  |
-| DEAD_LETTER    | Failed after retries. Terminal.                |
+| DEAD_LETTER    | Permanently failed via explicit `dead_letter()`. Terminal. |
 | DISCARDED      | Explicitly removed from processing. Terminal.  |
 
 ### Transition Rules
@@ -62,12 +62,13 @@ We define six explicit event states with an enforced transition matrix:
 1. **PENDING → CLAIMED**: Only via `claim()` with atomic batch lease.
 2. **CLAIMED → ACKNOWLEDGED**: Only via `acknowledge()` after success.
 3. **CLAIMED → REJECTED**: Only via `reject()` for permanent failure.
-4. **CLAIMED → DEAD_LETTER**: Only via `dead_letter()` after max retries.
+4. **CLAIMED → DEAD_LETTER**: Only via `dead_letter()` (caller-initiated, e.g.
+   `release_claim(false)` or explicit `dead_letter(...)`).
 5. **PENDING → DISCARDED**: Only via `discard()` before processing.
 6. **CLAIMED → DISCARDED**: Only via `discard()` to cancel processing.
 7. **CLAIMED → PENDING**: Automatic on lease expiry (recovery).
 
-All other transitions return `MBX-STORAGE-010` (Invalid State Transition).
+All other transitions return `MBX-STORAGE-009` (Invalid State Transition).
 
 ### Enforcement
 
@@ -83,7 +84,7 @@ WHERE id = :event_id
 ```
 
 If the `WHERE` clause matches zero rows (wrong current state), the update
-returns no error but the caller receives `MBX-STORAGE-010`.
+returns no error but the caller receives `MBX-STORAGE-009`.
 
 ## Consequences
 

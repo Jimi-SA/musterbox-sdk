@@ -190,6 +190,7 @@ impl MusterBoxConfigResource {
                 token_refresh_threshold_percent: self.token_refresh_threshold as u8,
                 credential_store_type: "in_memory".to_string(),
             },
+            auth: musterbox_config::AuthConfig::default(),
             transport: TransportConfig::default(),
             diagnostics: DiagnosticsConfig {
                 enabled: self.diagnostics_enabled,

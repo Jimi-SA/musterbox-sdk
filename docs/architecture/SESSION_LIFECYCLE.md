@@ -2,80 +2,96 @@
 
 ## Overview
 
-A session represents an authenticated, stateful connection between the MusterBox SDK client and the backend. Sessions have a well-defined lifecycle spanning creation, active use, and termination.
+A session represents an authenticated, stateful connection between the
+MusterBox SDK client and the backend. `SessionManager` (in `musterbox-session`)
+owns credentials and drives authentication, refresh, logout, and revocation.
 
 ## Session States
 
 ```
-                    ┌──────────────┐
-                    │    Idle      │
-                    └──────┬───────┘
-                           │ create_session()
-                           ▼
-                    ┌──────────────┐
-               ┌───▶│  Pending     │
-               │    └──────┬───────┘
-               │           │ session_token received
-               │           ▼
-               │    ┌──────────────┐
-               │    │  Active      │◀──────────────┐
-               │    └──────┬───────┘               │
-               │           │                        │
-               │    refresh│  refresh_successful ───┘
-               │    needed │
-               │           ▼
-               │    ┌──────────────┐
-               │    │  Refreshing  │
-               │    └──────┬───────┘
-               │           │ refresh failed
-               │           ▼
-          ┌────┴────┐ ┌──────────┐
-          │ Revoked │ │ Expired  │
-          └────┬────┘ └────┬─────┘
-               │           │
-               ▼           ▼
-          ┌────────────────────┐
-          │    Terminated      │
-          └────────────────────┘
+                  ┌──────────────┐
+                  │   Idle       │
+                  └──────┬───────┘
+                         │ authenticate()
+                         ▼
+                  ┌──────────────┐
+             ┌───▶│  Pending     │
+             │    └──────┬───────┘
+             │           │ session credentials received
+             │           ▼
+             │    ┌──────────────┐
+             │    │  Active      │◀──────────────┐
+             │    └──────┬───────┘               │
+             │           │                        │
+             │   refresh │  refresh_successful ───┘
+             │   needed  │
+             │           ▼
+             │    ┌──────────────┐
+             │    │  Refreshing  │
+             │    └──────┬───────┘
+             │           │ refresh failed
+             │           ▼
+        ┌────┴────┐ ┌──────────┐
+        │ Revoked │ │ Expired  │
+        └────┬────┘ └────┬─────┘
+             │           │
+             ▼           ▼
+        ┌────────────────────┐
+        │    Terminated      │
+        └────────────────────┘
 ```
+
+These states describe observable lifecycle behavior; the implementation does
+not expose a state enum. `SessionManager` tracks whether credentials exist,
+whether the access token is still valid, and when refresh is due.
 
 ### Idle
 
 No session exists. The SDK is not connected to the backend.
 
 - **Entry**: SDK initialization or after session termination.
-- **Exit**: `create_session()` transitions to `Pending`.
+- **Exit**: `authenticate()` transitions to `Pending`.
 
 ### Pending
 
-Session creation request has been sent to the backend; awaiting response.
+Authentication request has been sent to the backend; awaiting response.
 
-- **Timeout**: Configurable via `SessionConfig.request_timeout_ms`.
-- **On success**: Transitions to `Active` with a session token and refresh token.
-- **On failure**: Returns to `Idle` with `MBX-SESSION-001` or `MBX-SESSION-002`.
+- **Timeout**: Governed by `TransportConfig.request_timeout_ms` (default 10000).
+- **On success**: Transitions to `Active` with stored session credentials.
+- **On failure**: Returns to `Idle` with `MBX-SESSION-001`
+  (`AuthenticationFailed`) or `MBX-SESSION-005` (`CredentialsNotFound`).
 
 ### Active
 
 Session is authenticated and ready for use. This is the normal operating state.
 
-- **Token expiry timer**: Monitors remaining token lifetime.
-- **Refresh window**: When remaining lifetime drops below `refresh_window_secs`, transitions to `Refreshing`.
-- **WebSocket binding**: An `EventPlaneClient` can be bound to the session.
+- **Refresh check**: `has_valid_access_token()` reports validity;
+  `should_refresh()` triggers when remaining token lifetime drops below the
+  configured threshold percentage.
+- **WebSocket binding**: An `EventPlane` can be built from the session's
+  `access_token()` via the `SessionProvider` trait.
 - **Exit**: Refresh needed, revocation, expiry, or explicit termination.
 
 ### Refreshing
 
 Attempting to obtain a new session token before the current one expires.
 
-- **Retry**: Up to `max_refresh_attempts` with `refresh_backoff_ms` delay.
+- **Trigger**: `should_refresh()` returns true, or `access_token()` finds the
+  token at/expired.
+- **Mechanism**: `refresh(&refresher)` invokes a `TokenRefresher` and stores
+  the new credentials. Network retries use `TransportConfig`
+  (`max_retry_attempts`, `retry_base_delay_ms`, `retry_max_delay_ms`).
 - **On success**: Transitions back to `Active` with new tokens.
-- **On failure**: Transitions to `Expired` with `MBX-SESSION-005` or `MBX-SESSION-006`.
+- **On failure**: `RefreshFailed` (`MBX-SESSION-003`) or
+  `RefreshFailedTransient` (`MBX-SESSION-006`); if the refresh token itself is
+  expired, `TokenExpired` (`MBX-SESSION-002`).
 
 ### Revoked
 
 Session explicitly revoked via API or by the backend.
 
-- **Trigger**: `session.revoke()` called, or server sends revocation signal.
+- **Trigger**: `logout()` called, or the server sends a revocation signal
+  handled by `handle_revocation()`.
 - **Effect**: All associated WebSocket connections are terminated.
 - **Exit**: Transitions to `Terminated`.
 
@@ -83,8 +99,8 @@ Session explicitly revoked via API or by the backend.
 
 Session token expired and refresh failed or was not attempted.
 
-- **Exit**: New `create_session()` required to return to `Active` (via `Pending`).
-- **Recovery**: Must re-authenticate to create a new session.
+- **Exit**: A new `authenticate()` is required to return to `Active`.
+- **Recovery**: Re-authenticate to create a new session.
 
 ### Terminated
 
@@ -93,31 +109,25 @@ Final state. Resources have been released. No further transitions.
 ## Session Configuration
 
 ```rust
-use musterbox_session::SessionConfig;
+use musterbox_config::SessionConfig;
 
 let config = SessionConfig {
-    request_timeout_ms: 10000,
-    refresh_window_secs: 300,      // Refresh 5 min before expiry
-    max_refresh_attempts: 3,
-    refresh_backoff_ms: 1000,
-    session_ttl_secs: 3600,        // 1 hour
-    refresh_token_ttl_secs: 86400, // 24 hours
+    token_refresh_threshold_percent: 75, // refresh at 75% of token lifetime
+    credential_store_type: "in_memory".to_string(),
 };
 ```
+
+`SessionManager::new(store, game_id, threshold_pct)` takes the threshold
+directly; the SDK wires it from `SessionConfig.token_refresh_threshold_percent`.
 
 ## Token Rotation
 
 ```
-Active ──(t - refresh_window)──▶ Refreshing ──▶ Active (new token)
-                                                     │
-                                          old token expires
-                                                     │
-                                                     ▼
-                                              Still Active
-                                         (new token valid)
+Active ──(lifetime ≤ threshold)──▶ Refreshing ──▶ Active (new token)
 ```
 
-Tokens are rotated silently in the background. The WebSocket connection is not disrupted during a refresh. The old token remains valid until its natural expiry, but the client switches to the new token immediately.
+Tokens are rotated before expiry (default at 75% of remaining lifetime) so the
+WebSocket connection is not disrupted during a refresh.
 
 ## Resource Cleanup
 
@@ -125,16 +135,14 @@ On session termination:
 
 1. WebSocket connections are gracefully closed.
 2. Pending messages in the outbound pipeline are drained or cancelled.
-3. Tokens are zeroed in memory.
+3. Credentials are removed from the credential store (`logout()`).
 4. The session state is reset to `Idle`.
 
 ## Concurrency
 
-`SessionManager` is `Send + Sync`. Multiple tasks can:
-
-- Create sessions concurrently (each gets an independent session handle).
-- Monitor session state via shared `SessionHandle` references.
-- Receive session lifecycle events through a broadcast channel.
+`SessionManager` is `Send + Sync`. Multiple tasks can read
+`access_token()`/`has_valid_access_token()` while a refresh is in flight;
+`RefreshInProgress` (`MBX-SESSION-004`) signals concurrent refresh attempts.
 
 ## See Also
 

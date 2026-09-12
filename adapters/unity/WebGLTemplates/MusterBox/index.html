@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title>%UNITY_PRODUCT_NAME%</title>
+		<style>
+body {
+	margin: 0;
+	padding: 0;
+	background: #000;
+	color: #fff;
+	overflow: hidden;
+}
+
+#unity-container {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 100%;
+	height: 100%;
+}
+
+#unity-canvas {
+	width: 100%;
+	height: 100%;
+}
+
+#result {
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	right: 0;
+	height: 180px;
+	overflow: auto;
+	background: #111;
+	color: #0f0;
+	font: 12px/1.4 ui-monospace, Menlo, monospace;
+	white-space: pre;
+	padding: 8px;
+	margin: 0;
+	z-index: 10;
+}
+		</style>
+		<script type="importmap">
+{
+  "imports": {
+    "@musterbox/sdk-js": "/packages/sdk-js/src/index.js",
+    "@musterbox/sdk-wasm": "/packages/sdk-wasm/lib/musterbox_wasm.js"
+  }
+}
+		</script>
+		<script src="%UNITY_WEBGL_LOADER_URL%"></script>
+	</head>
+	<body>
+		<div id="unity-container">
+			<canvas id="unity-canvas"></canvas>
+		</div>
+
+		<pre id="result">unity boot…</pre>
+
+		<script type="module">
+import { createMusterBox } from '@musterbox/sdk-js';
+
+let box = null;
+
+// Thin facade consumed by the C# adapter (MusterBoxSdkWeb) via the jslib
+// bridge. Async methods return Promises; everything else is synchronous —
+// matching the sdk-js surface exactly. This is a relay only; all logic lives
+// in the certified wasm runtime.
+window.MusterBoxWeb = {
+	create(configJson) {
+		return createMusterBox(JSON.parse(configJson)).then((b) => {
+			box = b;
+			return b.getStatus();
+		});
+	},
+	start() {
+		return box ? box.start() : { error: 'not initialized' };
+	},
+	submitEvent(kind, payload) {
+		return box ? box.submitEvent(kind, payload) : { error: 'not initialized' };
+	},
+	tick() {
+		return box ? box.tick() : { error: 'not initialized' };
+	},
+	pollEvents(max) {
+		return box ? box.pollEvents(max) : [];
+	},
+	getStatus() {
+		return box ? box.getStatus() : { state: 'uninitialized' };
+	},
+	getDiagnostics() {
+		return box ? box.getDiagnostics() : {};
+	},
+	authenticate(identifier, password) {
+		return box ? box.authenticate(identifier, password) : Promise.reject(new Error('not initialized'));
+	},
+	refresh() {
+		return box ? box.refresh() : Promise.reject(new Error('not initialized'));
+	},
+	logout() {
+		return box ? box.logout() : Promise.reject(new Error('not initialized'));
+	},
+	flush() {
+		return box ? box.flush() : Promise.resolve();
+	},
+	shutdown() {
+		if (box) {
+			box.shutdown();
+			box = null;
+		}
+	},
+};
+		</script>
+
+		<script>
+(function () {
+	const resultEl = document.getElementById('result');
+	function log(line) { resultEl.textContent += '\n' + line; }
+	function onError(err) {
+		log('unity-error: ' + (err && err.message ? err.message : String(err)));
+	}
+
+	if (typeof UnityLoader !== 'undefined') {
+		// Unity 2020.x loader (UnityLoader.instantiate).
+		const instance = UnityLoader.instantiate(
+			'unity-container',
+			'%UNITY_WEBGL_CONFIG_URL%',
+			{ onProgress: function () {}, onError: onError },
+		);
+		window.unityInstance = instance;
+		log('unity loader: UnityLoader.instantiate');
+	} else if (typeof createUnityInstance === 'function') {
+		// Unity 2021.2+ loader (createUnityInstance).
+		const config = {
+			dataUrl: '%UNITY_DATA_URL%',
+			frameworkUrl: '%UNITY_FRAMEWORK_URL%',
+			codeUrl: '%UNITY_CODE_URL%',
+			streamingAssetsUrl: 'StreamingAssets',
+			companyName: '%UNITY_COMPANY_NAME%',
+			productName: '%UNITY_PRODUCT_NAME%',
+			productVersion: '%UNITY_PRODUCT_VERSION%',
+		};
+		createUnityInstance(document.getElementById('unity-canvas'), config, function () {})
+			.then(function (instance) { window.unityInstance = instance; }, onError);
+		log('unity loader: createUnityInstance');
+	} else {
+		log('unity-error: no Unity loader found');
+	}
+})();
+		</script>
+	</body>
+</html>

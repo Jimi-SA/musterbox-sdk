@@ -32,7 +32,8 @@ use musterbox_session::{RefreshCoordinator, SessionCredentials, SessionManager};
 use musterbox_storage::{
     EventJournal, StorageClock, StorageConfig, SystemClock, SqliteEventJournal,
 };
-use musterbox_sdk::{MusterBoxSdk, PlayerContext, ShutdownMode};
+use musterbox_sdk::{MusterBoxSdk, ShutdownMode};
+use musterbox_testkit::MockAuthenticator;
 
 const GAME_ID: &str = "reference-game";
 const EVENT_TYPES: &[&str] = &["gameplay.move", "gameplay.collect", "stat.score", "session.heartbeat"];
@@ -114,6 +115,7 @@ fn build_config(event_queue_capacity: u32, offline_buffering: bool) -> Validated
             token_refresh_threshold_percent: 80,
             credential_store_type: "in_memory".into(),
         },
+        auth: musterbox_config::AuthConfig::default(),
         transport: musterbox_config::TransportConfig::default(),
         diagnostics: musterbox_config::DiagnosticsConfig::default(),
     };
@@ -153,7 +155,10 @@ fn m1_init(log: &mut Log) -> bool {
 
 /// M2: start + authenticate + session status.
 fn m2_auth(log: &mut Log) -> bool {
-    let sdk = MusterBoxSdk::initialize(build_config(256, true)).expect("init");
+    let config = build_config(256, true);
+    let sdk =
+        MusterBoxSdk::initialize_with_authenticator(config, Arc::new(MockAuthenticator::new()))
+            .expect("init");
     let mut ok = true;
     match sdk.start() {
         Ok(()) => {}
@@ -162,8 +167,8 @@ fn m2_auth(log: &mut Log) -> bool {
             return false;
         }
     }
-    let ctx = PlayerContext::new();
-    if sdk.authenticate(GAME_ID, ctx).is_err() {
+    let success = sdk.authenticate("reference@example.com", "reference-password");
+    if success.is_err() {
         log.milestone("m2_auth", false, "authenticate failed");
         return false;
     }
@@ -175,8 +180,10 @@ fn m2_auth(log: &mut Log) -> bool {
         return false;
     }
     // authenticate before start must fail
-    let sdk2 = MusterBoxSdk::initialize(build_config(256, true)).expect("init");
-    let pre_start = sdk2.authenticate(GAME_ID, PlayerContext::new());
+    let sdk2 =
+        MusterBoxSdk::initialize_with_authenticator(build_config(256, true), Arc::new(MockAuthenticator::new()))
+            .expect("init");
+    let pre_start = sdk2.authenticate("reference@example.com", "reference-password");
     ok &= pre_start.is_err();
     let _ = sdk.shutdown(ShutdownMode::Graceful);
     log.milestone("m2_auth", ok, "authenticate + session status verified; pre-start auth rejected");
@@ -260,7 +267,7 @@ fn m4_runtime_modes(log: &mut Log) -> bool {
     controller.shutdown(false).ok();
     let _ = manual_rt.controller().shutdown(false);
 
-    let ok = manual_ok && threaded_worker && matches!(submitted, Ok(_)) && processed;
+    let ok = manual_ok && threaded_worker && submitted.is_ok() && processed;
     log.milestone("m4_runtime_modes", ok, &format!(
         "manual(workers=0, mode={:?}) threaded(workers={}) processed_by_thread={}",
         manual_opts.mode, threaded_opts.worker_count, processed
@@ -298,7 +305,7 @@ fn m5_token_lifecycle(log: &mut Log) -> bool {
 
     let refreshed = matches!(outcome, RefreshResult::Completed) && coordinator.latest().is_some();
     let revoked = manager.handle_revocation().is_ok();
-    let after_revoke = manager.has_valid_access_token() == false;
+    let after_revoke = !manager.has_valid_access_token();
 
     let ok = refresh_now && refreshed && revoked && after_revoke;
     log.milestone("m5_token_lifecycle", ok, &format!(
@@ -351,7 +358,7 @@ fn m7_resume(log: &mut Log) -> bool {
     ok &= sm.transition_to(ConnectionState::Connected).is_ok();
     let _ = seq.record_inbound(1).is_ok();
     let _ = seq.record_inbound(2).is_ok();
-    let s1 = seq.allocate_outbound();
+    let _s1 = seq.allocate_outbound();
     let s2 = seq.allocate_outbound();
     seq.acknowledge_outbound(s2);
     // drop

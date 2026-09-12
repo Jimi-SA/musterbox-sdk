@@ -43,9 +43,9 @@ fn code_for_error(error: &SdkError) -> i32 {
         SdkError::EventTooLarge { .. } => 9,
         SdkError::InvalidEventPayload { .. } => 10,
         SdkError::ManualTickRequired { .. } => 11,
-        SdkError::Internal { .. } => 13,
-        SdkError::SessionError { .. } => 50,
-        SdkError::ProtocolError { .. } => 60,
+        SdkError::SessionError { .. } => 20,
+        SdkError::ProtocolError { .. } => 30,
+        SdkError::Internal { .. } => 99,
     }
 }
 

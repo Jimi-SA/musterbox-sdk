@@ -27,7 +27,7 @@ pub enum TransportAction {
     },
     /// Diagnose transport connectivity from config
     Diagnose {
-        /// Path to maysterbox configuration file
+        /// Path to MusterBox configuration file
         #[arg(short, long, default_value = "musterbox.toml")]
         config: PathBuf,
     },
@@ -82,16 +82,7 @@ async fn run_ping(url: &str, count: u32, timeout_secs: u64) {
 
     for i in 0..count {
         let start = Instant::now();
-        let result = client
-            .send_request(
-                reqwest::Method::GET,
-                "/",
-                None::<&serde_json::Value>,
-                false,
-                None,
-                None,
-            )
-            .await;
+        let result = client.get("/", None, None).await;
         let elapsed = start.elapsed();
 
         match result {
@@ -189,16 +180,7 @@ async fn run_diagnose(config_path: &Path) {
         }
 
         let start = Instant::now();
-        let result = client
-            .send_request(
-                reqwest::Method::GET,
-                path,
-                None::<&serde_json::Value>,
-                false,
-                None,
-                None,
-            )
-            .await;
+        let result = client.get(path, None, None).await;
         let elapsed = start.elapsed();
 
         match result {

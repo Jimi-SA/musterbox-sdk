@@ -1,0 +1,59 @@
+-- musterbox_battery.script — MusterBox Defold adaptive/idle polling sample.
+--
+-- Copy into a Defold project together with the adapter (see
+-- docs/defold/INSTALL.md), attach to a game object, and run. Demonstrates the
+-- 27D power-aware scheduler for mobile/HTML5:
+--   * set_adaptive_polling(true, budget_ms) — measure the real per-poll cost
+--     and back the interval off when the drain exceeds the frame budget
+--   * set_idle_backoff(true, max_idle_ms) — raise the effective poll interval
+--     after consecutive empty polls (nothing to deliver), drop it back the
+--     instant work arrives
+--   * get_scheduler_stats().effective_interval_ms / drain_cost_ms — observe
+--     the live scheduler state
+
+local musterbox = require("musterbox")
+
+function init(self)
+    self.frame = 0
+
+    local ok, err = musterbox.create({
+        schema_version = 1,
+        game = { game_id = "your-game-id" },
+    })
+    if not ok then
+        print("[MusterBoxBattery] create failed: " .. tostring(err))
+        return
+    end
+    musterbox.start()
+
+    -- Base cadence: poll at most every 16ms. Both features adjust the
+    -- *effective* interval from this base — the certified lossless path is
+    -- untouched (events are never dropped, polling is just less frequent).
+    musterbox.set_poll_interval_ms(16)
+    musterbox.set_adaptive_polling(true, 2)     -- stay within a 2ms/frame budget
+    musterbox.set_idle_backoff(true, 1000)      -- idle for a second when empty
+end
+
+function update(self, dt)
+    self.frame = self.frame + 1
+
+    -- On native builds the dmExtension::Update hook already passes the engine
+    -- monotonic timestamp; the explicit call keeps the sample correct on
+    -- HTML5 (where os.clock drives the timebase).
+    musterbox.poll_and_dispatch()
+
+    if self.frame % 120 == 0 then
+        local stats = musterbox.get_scheduler_stats()
+        print("[MusterBoxBattery] effective_interval="
+              .. tostring(stats.effective_interval_ms)
+              .. "ms drain_cost=" .. string.format("%.3f",
+                  stats.drain_cost_ms or 0)
+              .. "ms idle_empty_polls="
+              .. tostring(stats.idle_empty_polls))
+    end
+end
+
+function final(self)
+    musterbox.shutdown(0)
+    musterbox.destroy()
+end

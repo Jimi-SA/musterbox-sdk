@@ -38,7 +38,7 @@ runtime to answer questions such as:
   "sdk_version": "1.0.0",
   "protocol_version": "1.0",
   "config_schema_version": 1,
-  "ffi_abi_version": "1.0.0",
+  "ffi_abi_version": "1.2.0",
   "supported_engines": {
     "unity": {
       "min_version": "2020.3",

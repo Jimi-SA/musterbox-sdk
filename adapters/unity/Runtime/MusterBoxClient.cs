@@ -5,6 +5,17 @@ using MusterBox.Native;
 namespace MusterBox
 {
     /// <summary>
+    /// Wire payload for the SDK `authenticate` call. Field names must match the
+    /// backend LoginDto (`identifier`, `password`).
+    /// </summary>
+    [Serializable]
+    public class AuthPayload
+    {
+        public string identifier;
+        public string password;
+    }
+
+    /// <summary>
     /// High-level client API over the MusterBox C ABI. All strings crossing the
     /// boundary are UTF-8: lengths are byte counts and decoded text uses UTF-8.
     /// </summary>
@@ -29,13 +40,13 @@ namespace MusterBox
             return status.Result;
         }
 
-        public MusterBoxFfiResult Authenticate(string gameId, PlayerContext context)
+        public MusterBoxFfiResult Authenticate(string identifier, string password)
         {
-            string json = JsonUtility.ToJson(context);
+            string json = JsonUtility.ToJson(
+                new AuthPayload { identifier = identifier, password = password }
+            );
             MusterBoxFfiStatus status = NativeBindings.musterbox_authenticate(
                 _handle,
-                gameId,
-                (UIntPtr)NativeString.Utf8ByteCount(gameId),
                 json,
                 (UIntPtr)NativeString.Utf8ByteCount(json),
                 out MusterBoxString sessionId

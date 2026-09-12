@@ -38,31 +38,38 @@ Structured metadata associated with each event record:
 ┌─────────────────────────────────────────────────┐
 │              Metadata Fields                     │
 ├─────────────────────────────────────────────────┤
-│  kind:           EventKind                      │
-│    OutboundMessage — message sent by this device │
-│    InboundMessage  — message received            │
-│    SystemEvent     — internal lifecycle event    │
+│  message_id:    TEXT (unique)                   │
+│    Client-supplied message identifier           │
 │                                                 │
-│  conversation:   ConversationId                 │
-│    Logical conversation identifier              │
-│    Used for deduplication and grouping           │
+│  session_id:    Option<TEXT>                    │
+│    Session the event belongs to                 │
 │                                                 │
-│  created_at:     Timestamp                      │
-│    Wall-clock time when event was appended       │
+│  game_id:       Option<TEXT>                    │
+│    Game the event belongs to                    │
 │                                                 │
-│  updated_at:     Timestamp                      │
-│    Time of last state transition                 │
+│  sequence_number / sequence_scope:              │
+│    Per-scope delivery ordering                  │
 │                                                 │
-│  lease_expires:  Option<Timestamp>              │
-│    When the current claim lease expires          │
-│    None if not claimed                          │
+│  created_at / persisted_at:  INTEGER (ms)       │
+│    When the event was created / persisted       │
 │                                                 │
-│  retry_count:    u32                            │
-│    Number of times claim has expired            │
+│  attempt_count:  INTEGER                        │
+│    Number of delivery attempts                  │
 │                                                 │
-│  metadata:       JsonBlob                       │
-│    Arbitrary JSON for runtime use               │
-│    Not parsed or validated by storage           │
+│  last_attempt_at / next_attempt_at:             │
+│    INTEGER (ms)                                 │
+│                                                 │
+│  state:         pending/claimed/acknowledged/   │
+│                 rejected/dead_letter/discarded  │
+│                                                 │
+│  lease_owner / lease_expires_at:                │
+│    Current claim lease, if claimed              │
+│                                                 │
+│  last_error_code / last_error_message:          │
+│    Last failure detail, if any                  │
+│                                                 │
+│  content_fingerprint / envelope_fingerprint:    │
+│    Integrity verification hashes                │
 └─────────────────────────────────────────────────┘
 ```
 

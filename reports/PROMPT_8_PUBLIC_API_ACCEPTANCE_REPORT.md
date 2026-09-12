@@ -23,7 +23,7 @@
 - [x] 14 tests covering initialization, lifecycle, event submission/polling, ticks, shutdown modes, auth, concurrent access, error paths
 - [x] `SdkError`, `SdkErrorCode` (13 codes)
 - [x] `SdkStatus`, `SdkLifecycleState`, `SessionStatus`, `PlayerContext`
-- [x] `ShutdownMode::Graceful`, `ShutdownMode::Forced`
+- [x] `ShutdownMode::Graceful`, `ShutdownMode::Immediate`
 - [x] `TickBudget`, `TickResult`
 - [x] Re-exports: `ValidatedConfig`, `UnvalidatedConfig`, `ValidationMode`, `RuntimeMode`, `RuntimeOptions`
 

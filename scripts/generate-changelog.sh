@@ -49,6 +49,12 @@ if [ ! -f "$CHANGELOG" ]; then
     exit 1
 fi
 
+# Idempotency: bail out if this version's entry already exists.
+if rg -q "^## \[$VERSION\]" "$CHANGELOG" 2>/dev/null; then
+    echo "Skipped $CHANGELOG: [$VERSION] entry already present"
+    exit 0
+fi
+
 # Build the new release section.
 {
     echo ""

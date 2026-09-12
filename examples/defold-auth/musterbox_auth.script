@@ -1,0 +1,75 @@
+-- musterbox_auth.script — MusterBox Defold authentication sample.
+--
+-- Copy into a Defold project together with the adapter (see
+-- docs/defold/INSTALL.md), attach to a game object, and run. Demonstrates:
+-- authenticate -> session status -> refresh_session -> logout, using the
+-- callback registry for async outcomes.
+
+local musterbox = require("musterbox")
+
+function init(self)
+    self.logged_out = false
+
+    local ok, err = musterbox.create({
+        schema_version = 1,
+        game = { game_id = "your-game-id" },
+    })
+    if not ok then
+        print("[MusterBoxAuth] create failed: " .. tostring(err))
+        return
+    end
+    musterbox.on("authenticated", function(event)
+        print("[MusterBoxAuth] authenticated: " .. tostring(event.payload.session_id))
+    end)
+    musterbox.on("auth-failed", function(event)
+        print("[MusterBoxAuth] auth failed: " .. tostring(event.payload.error))
+    end)
+
+    if not musterbox.start() then
+        print("[MusterBoxAuth] start failed")
+        return
+    end
+
+    local session_id, auth_err = musterbox.authenticate("player-1", "password")
+    if not auth_err then
+        print("[MusterBoxAuth] session: " .. tostring(session_id))
+    end
+end
+
+function update(self, dt)
+    -- HTML5: drain the async outbox so "authenticated"/"auth-failed" fire.
+    -- poll_and_dispatch covers the queue + outbox on every backend.
+    musterbox.poll_and_dispatch()
+    if self.logged_out then
+        return
+    end
+
+    local status, err = musterbox.get_session_status()
+    if status then
+        print("[MusterBoxAuth] session status: authenticated="
+              .. tostring(status.authenticated))
+        if status.authenticated and not self.checked then
+            self.checked = true
+            local refreshed, refresh_err = musterbox.refresh_session()
+            if refreshed and refreshed.refreshed then
+                print("[MusterBoxAuth] session refreshed")
+            elseif refresh_err then
+                print("[MusterBoxAuth] refresh rejected: " .. tostring(refresh_err))
+            end
+            local ok_logout, logout_err = musterbox.logout()
+            if ok_logout then
+                print("[MusterBoxAuth] logged out")
+                self.logged_out = true
+            else
+                print("[MusterBoxAuth] logout failed: " .. tostring(logout_err))
+            end
+        end
+    elseif err then
+        print("[MusterBoxAuth] session status error: " .. tostring(err))
+    end
+end
+
+function final(self)
+    musterbox.shutdown(0)
+    musterbox.destroy()
+end

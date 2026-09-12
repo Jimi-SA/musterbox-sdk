@@ -220,6 +220,39 @@ fn validate_semantic(config: &MusterBoxConfig, _mode: ValidationMode) -> Validat
         ));
     }
 
+    // Auth base URL
+    if let Some(url) = &config.auth.base_url_override {
+        if url.trim().is_empty() {
+            result.push(make_diag(
+                ConfigErrorCode::InvalidAuthBaseUrl,
+                "auth.base_url_override",
+                DiagnosticSeverity::Error,
+                "base_url_override must not be empty".into(),
+                Some("Remove the field to use the default auth base URL.".into()),
+            ));
+        } else if !url.starts_with("http://") && !url.starts_with("https://") {
+            result.push(make_diag(
+                ConfigErrorCode::InvalidAuthBaseUrl,
+                "auth.base_url_override",
+                DiagnosticSeverity::Error,
+                "base_url_override must start with http:// or https://".into(),
+                Some("Set auth.base_url_override to an absolute URL.".into()),
+            ));
+        }
+    }
+
+    // Auth clock skew
+    if config.auth.clock_skew_grace_ms == 0 {
+        result.push(make_diag(
+            ConfigErrorCode::InvalidTimeout,
+            "auth.clock_skew_grace_ms",
+            DiagnosticSeverity::Warning,
+            "clock_skew_grace_ms is 0 — token expiry is used verbatim with no clock-skew tolerance"
+                .into(),
+            Some("Set auth.clock_skew_grace_ms to at least 1000.".into()),
+        ));
+    }
+
     // Flush interval
     if config.events.flush_interval_ms == 0 {
         result.push(make_diag(
@@ -375,6 +408,7 @@ mod tests {
     fn minimal_config() -> MusterBoxConfig {
         MusterBoxConfig {
             session: crate::SessionConfig::default(),
+            auth: crate::AuthConfig::default(),
             websocket: crate::WebSocketConfig::default(),
             schema_version: 1,
             game: crate::GameConfig {
@@ -452,5 +486,43 @@ mod tests {
         config.game.game_id = "bad id".into();
         let result = config.validate(ValidationMode::Standard);
         assert!(result.has_errors());
+    }
+
+    #[test]
+    fn relative_auth_base_url_fails() {
+        let mut config = minimal_config();
+        config.auth.base_url_override = Some("api.musterbox.com/api/v1".into());
+        let result = config.validate(ValidationMode::Standard);
+        assert!(result.has_errors());
+        assert!(
+            result
+                .errors()
+                .iter()
+                .any(|d| d.code == ConfigErrorCode::InvalidAuthBaseUrl)
+        );
+    }
+
+    #[test]
+    fn empty_auth_base_url_fails() {
+        let mut config = minimal_config();
+        config.auth.base_url_override = Some(String::new());
+        let result = config.validate(ValidationMode::Standard);
+        assert!(result.has_errors());
+    }
+
+    #[test]
+    fn absolute_auth_base_url_passes() {
+        let mut config = minimal_config();
+        config.auth.base_url_override = Some("https://api.musterbox.com/api/v1".into());
+        let result = config.validate(ValidationMode::Standard);
+        assert!(!result.has_errors());
+    }
+
+    #[test]
+    fn zero_clock_skew_warns() {
+        let mut config = minimal_config();
+        config.auth.clock_skew_grace_ms = 0;
+        let result = config.validate(ValidationMode::Standard);
+        assert!(result.has_warnings());
     }
 }

@@ -263,3 +263,22 @@ Prompt 22A Verdict:
 
 PASS
 ```
+
+---
+
+## Prompt 22C Addendum — Production Authentication (replaces placeholder auth)
+
+| Item | 22A state | 22C state |
+|---|---|---|
+| `musterbox_authenticate` FFI signature | `(handle, game_id, game_id_len, ctx_json, ctx_len, out_session_id)` | `(handle, auth_json, auth_json_len, out_session_id)` — credentials JSON, real backend session id (ABI **1.1.0**) |
+| SDK `authenticate` | local-only placeholder | real backend login via `BackendAuthClient` (LoginDto + device headers), stores backend credentials |
+| Session id source | fabricated `"session-1"` (22A fix → SDK-owned stub) | backend response, decoded by the SDK |
+| CLI `login` | `mock_token_<hash>` | real SDK backend login; mock removed |
+| CLI `session authenticate` | `[local-only]` stub | exchanges credentials via the HTTP control plane through the SDK |
+| EventPlane `authenticate` | fabricated CONNECTED | honest handshake message; caller drives state on backend ack |
+| Offline test path | n/a | `MockAuthenticator` + `initialize_with_authenticator` |
+
+Boundary ownership (ADR-081) is unchanged and reinforced: SDK owns all
+authentication/session logic; FFI/adapters/CLI remain relays. See
+`reports/PROMPT_22C_AUTHENTICATION_REPORT.md` and
+`docs/decisions/ADR-082-production-authentication.md`.

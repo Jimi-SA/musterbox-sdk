@@ -47,10 +47,13 @@ else
 import tomllib
 with open('$CARGO_TOML', 'rb') as f:
     d = tomllib.load(f)
+ws = d.get('workspace', {}).get('package', {})
 pkg = d.get('package', {})
-print(pkg.get('name', 'musterbox-sdk'))
-print(pkg.get('version', '0.1.0'))
-" 2>/dev/null || echo -e "musterbox-sdk\n0.1.0")
+name = pkg.get('name') or ws.get('name') or 'musterbox-sdk'
+version = pkg.get('version') or ws.get('version') or '0.0.0'
+print(name)
+print(version)
+" 2>/dev/null || echo -e "musterbox-sdk\n0.0.0")
             WORKSPACE_NAME=$(echo "$WS_DATA" | head -1)
             WORKSPACE_VERSION=$(echo "$WS_DATA" | tail -1)
         fi

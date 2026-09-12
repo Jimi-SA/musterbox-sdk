@@ -1,0 +1,112 @@
+-- musterbox_gameplay.script — MusterBox Defold gameplay sample.
+--
+-- Copy into a Defold project together with the adapter (see
+-- docs/defold/INSTALL.md), attach to a game object, and run. Demonstrates a
+-- full login -> gameplay loop. NOTE: the certified SDK exposes NO matchmaking,
+-- tournament, presence, wallet, or notification APIs (23-symbol C ABI, verified
+-- in PROMPT_27B_DISCOVERY.md). Those game concepts are expressed as *game-side
+-- events* through the certified submit_event event plane — the adapter relays
+-- them verbatim and never interprets their meaning.
+
+local musterbox = require("musterbox")
+
+function init(self)
+    self.phase = "login"  -- login -> playing -> done
+    self.authenticated = false
+    self.emitted_gameplay = false
+    self.frames = 0
+
+    local ok, err = musterbox.create({
+        schema_version = 1,
+        game = { game_id = "your-game-id" },
+    })
+    if not ok then
+        print("[MusterBoxGameplay] create failed: " .. tostring(err))
+        return
+    end
+
+    musterbox.on("authenticated", function(event)
+        self.authenticated = true
+        print("[MusterBoxGameplay] authenticated session="
+              .. tostring(event.payload.session_id))
+    end)
+    musterbox.on("auth-failed", function(event)
+        print("[MusterBoxGameplay] auth failed: "
+              .. tostring(event.payload.error))
+    end)
+    musterbox.on("refreshed", function(event)
+        print("[MusterBoxGameplay] session refreshed")
+    end)
+
+    if not musterbox.start() then
+        print("[MusterBoxGameplay] start failed")
+        return
+    end
+
+    -- Login flow: the session arrives asynchronously on HTML5 (via the outbox)
+    -- and synchronously on native.
+    local session_id, auth_err = musterbox.authenticate("player-1", "password")
+    if auth_err then
+        print("[MusterBoxGameplay] auth error: " .. tostring(auth_err))
+    elseif session_id then
+        print("[MusterBoxGameplay] session: " .. tostring(session_id))
+    end
+end
+
+function update(self, dt)
+    self.frames = self.frames + 1
+    -- Native builds drain automatically via the dmExtension::Update hook;
+    -- explicit calls keep the sample correct on HTML5 too.
+    musterbox.poll_and_dispatch()
+
+    if self.phase == "login" then
+        if self.authenticated then
+            self.phase = "playing"
+        elseif self.frames > 300 then
+            -- No auth within 5 seconds: keep the game running, just log it.
+            print("[MusterBoxGameplay] continuing without a session")
+            self.phase = "playing"
+        end
+        return
+    end
+
+    if self.phase ~= "playing" or self.emitted_gameplay then
+        return
+    end
+    self.emitted_gameplay = true
+
+    -- Gameplay events through the certified event plane. Each is an opaque,
+    -- game-owned event kind; the adapter relays the payload verbatim.
+    local event_id, err = musterbox.submit_event("matchmaking.queued", {
+        mode = "ranked", region = "eu-west", party_size = 2,
+    })
+    print("[MusterBoxGameplay] matchmaking.queued event_id="
+          .. tostring(event_id) .. " err=" .. tostring(err))
+
+    local ev2, err2 = musterbox.submit_event("tournament.entered", {
+        tournament_id = "spring-cup", entry_fee = 50,
+    })
+    print("[MusterBoxGameplay] tournament.entered event_id="
+          .. tostring(ev2) .. " err=" .. tostring(err2))
+
+    local ev3, err3 = musterbox.submit_event("achievement.unlocked", {
+        achievement_id = "first-blood",
+    })
+    print("[MusterBoxGameplay] achievement.unlocked event_id="
+          .. tostring(ev3) .. " err=" .. tostring(err3))
+
+    -- Runtime diagnostics snapshot.
+    local diag, diag_err = musterbox.get_diagnostics()
+    if diag then
+        print("[MusterBoxGameplay] diagnostics version="
+              .. tostring(diag.version))
+    elseif diag_err then
+        print("[MusterBoxGameplay] diagnostics error: " .. tostring(diag_err))
+    end
+end
+
+function final(self)
+    -- Graceful shutdown (0 = graceful) then destroy.
+    musterbox.shutdown(0)
+    musterbox.destroy()
+end

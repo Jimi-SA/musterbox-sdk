@@ -18,7 +18,7 @@ Official Unity package for integrating MusterBox into games. Provides a complete
 ### Via CLI
 
 ```bash
-musterbox init --engine unity
+musterbox init --non-interactive --project-name my-game --game-id my-game-001
 musterbox build --target all --release
 musterbox package unity --output ./dist/musterbox-unity-1.0.0.tgz
 ```
@@ -50,6 +50,7 @@ See `Documentation~/` for full documentation:
 - [Quickstart](Documentation~/QUICKSTART.md)
 - [API Reference](Documentation~/API_REFERENCE.md)
 - [Troubleshooting](Documentation~/TROUBLESHOOTING.md)
+- [WebGL](Documentation~/WEBGL.md)
 
 ## License
 

@@ -96,6 +96,8 @@ if [ -d "$PKG_STAGE/Plugins" ]; then
 fi
 
 # Create the UPM .tgz (package.json must live at the archive root).
+OUTPUT_DIR="$OUTPUT_DIR/unity"
+mkdir -p "$OUTPUT_DIR"
 OUTPUT_FILE="$OUTPUT_DIR/musterbox-unity-$VERSION.tgz"
 ENTRIES=""
 for entry in package.json README.md CHANGELOG.md Runtime Editor Plugins Tests Samples~ Documentation~; do
@@ -107,7 +109,7 @@ done
 (
     cd "$PKG_STAGE"
     # shellcheck disable=SC2086
-    tar -czf "$OUTPUT_FILE" $ENTRIES
+    COPYFILE_DISABLE=1 tar --exclude='._*' --exclude='__MACOSX' -czf "$OUTPUT_FILE" $ENTRIES
 )
 
 echo

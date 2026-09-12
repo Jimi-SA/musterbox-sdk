@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>MusterBox SDK — TypeScript Browser Example</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 56rem; line-height: 1.5; }
+  pre { background: #f4f4f5; padding: 1rem; border-radius: 8px; white-space: pre-wrap; }
+  code { background: #f4f4f5; padding: 0.1rem 0.3rem; border-radius: 4px; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "@musterbox/sdk-ts": "/packages/sdk-ts/dist/src/index.js",
+    "@musterbox/sdk-js": "/packages/sdk-js/src/index.js",
+    "@musterbox/sdk-wasm": "/packages/sdk-wasm/lib/musterbox_wasm.js"
+  }
+}
+</script>
+<script type="module" src="/examples/browser-ts/dist/main.js"></script>
+</head>
+<body>
+<h1>MusterBox SDK — TypeScript Browser Example</h1>
+<p>Runs the certified wasm runtime through the typed <code>@musterbox/sdk-ts</code> package.
+Compiled from <code>examples/browser-ts/src/main.ts</code> by <code>tsc</code>.</p>
+<pre id="result">loading…</pre>
+</body>
+</html>

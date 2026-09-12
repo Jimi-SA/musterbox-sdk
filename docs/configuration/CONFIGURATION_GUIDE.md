@@ -34,6 +34,39 @@ This is a valid minimal configuration. All other fields use sensible defaults.
 | `event_queue_capacity` | u32 | `1000` | Maximum events in the in-memory queue |
 | `shutdown_timeout_ms` | u64 | `5000` | Graceful shutdown timeout in milliseconds |
 
+### `[auth]` — Authentication Settings
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `base_url_override` | string | `null` | Override the backend auth API base URL (e.g. `https://api.musterbox.com/api/v1`) |
+| `device_id` | string | `null` | Device identifier sent with login/refresh/logout requests |
+| `device_name` | string | `null` | Human-readable device name |
+| `device_os` | string | `null` | Device OS description |
+| `location` | string | `null` | Location sent with login requests |
+| `one_click` | bool | `false` | Request a persistent (offline) refresh token |
+| `clock_skew_grace_ms` | u64 | `30000` | Clock-skew grace for token expiry derivation, in milliseconds |
+
+### `[session]` — Session Security Settings
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `token_refresh_threshold_percent` | u8 | `75` | Percent of token lifetime before refresh is triggered |
+| `credential_store_type` | string | `"in_memory"` | Credential store to use |
+
+### `[websocket]` — WebSocket Connection Settings
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `url_override` | string | `null` | Override the default WebSocket URL |
+| `wallet_url_override` | string | `null` | Override the wallet real-time balance WebSocket URL |
+| `connect_timeout_ms` | u64 | `10000` | Connection establishment timeout |
+| `heartbeat_interval_ms` | u64 | `30000` | Interval between heartbeat pings |
+| `heartbeat_timeout_ms` | u64 | `10000` | Timeout for heartbeat response |
+| `max_missed_heartbeats` | u32 | `3` | Maximum missed heartbeats before disconnect |
+| `reconnect_delay_ms` | u64 | `1000` | Delay between reconnection attempts |
+| `max_reconnect_attempts` | u32 | `5` | Maximum reconnection attempts before giving up |
+| `resume_lifetime_secs` | u64 | `300` | Duration after which a resume token expires |
+
 ### `[transport]` — Network Policy
 
 | Field | Type | Default | Description |

@@ -66,7 +66,7 @@ Tracing span attributes containing sensitive fields are redacted at the source. 
 
 ## Implementation
 
-Redaction is performed at the serialization boundary within the `musterbox-transport` and `musterbox-websocket` crates. The redactor inspects structured log data before emitting it to the logging backend.
+Redaction is performed at the serialization boundary within the `musterbox-transport` and `musterbox-diagnostics` crates. The redactor inspects structured log data before emitting it to the logging backend.
 
 ```rust
 fn redact_value(key: &str, value: &mut serde_json::Value) {

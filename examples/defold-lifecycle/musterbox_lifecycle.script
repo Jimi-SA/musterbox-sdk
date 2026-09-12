@@ -1,0 +1,86 @@
+-- musterbox_lifecycle.script — MusterBox Defold lifecycle-observer sample.
+--
+-- Copy into a Defold project together with the adapter (see
+-- docs/defold/INSTALL.md), attach to a game object, and run. Demonstrates the
+-- 27D adapter-owned lifecycle observability surface (pure wiring — the SDK
+-- runtime is never paused by the adapter):
+--   * on_app_event / off_app_event — observe suspend/resume/focus transitions
+--   * get_app_event_count + snapshot counters — read-only telemetry
+--   * HTML5 focus helpers (_on_focus_lost/_on_focus_gained) via
+--     window.set_listener
+--   * reset() — clean re-init path for collection reload / runtime restart
+
+local musterbox = require("musterbox")
+local window = require("window")
+
+-- Observe app-state transitions without touching SDK state. Game code can
+-- react here: flush UI state, gate matchmaking, pause animations, etc.
+local function on_app_event(ev)
+    if ev.type == "suspended" then
+        print("[MusterBoxLifecycle] app suspended")
+    elseif ev.type == "resumed" then
+        print("[MusterBoxLifecycle] app resumed")
+    elseif ev.type == "focus-lost" then
+        print("[MusterBoxLifecycle] focus lost")
+    elseif ev.type == "focus-gained" then
+        print("[MusterBoxLifecycle] focus gained")
+    end
+end
+
+function init(self)
+    self.frame = 0
+    self.stats_printed = false
+    self.reloaded = false
+
+    local ok, err = musterbox.create({
+        schema_version = 1,
+        game = { game_id = "your-game-id" },
+    })
+    if not ok then
+        print("[MusterBoxLifecycle] create failed: " .. tostring(err))
+        return
+    end
+
+    -- Register the app-event observer. The native extension OnEvent hook
+    -- emits "suspended"/"resumed" automatically on desktop/mobile.
+    musterbox.on_app_event(on_app_event)
+
+    -- HTML5: window.set_listener is the only focus source (the native
+    -- extension's OnEvent is compiled out in web builds). These helpers pause
+    -- the drain on focus loss and resume + drain once on focus gain.
+    window.set_listener(function(_, event_id)
+        if event_id == window.WINDOW_EVENT_FOCUS_LOST then
+            musterbox._on_focus_lost()
+        elseif event_id == window.WINDOW_EVENT_FOCUS_GAINED then
+            musterbox._on_focus_gained()
+        end
+    end)
+end
+
+function update(self, dt)
+    musterbox.poll_and_dispatch()
+
+    if self.frame % 120 == 0 and not self.stats_printed then
+        self.stats_printed = true
+        local snap = musterbox.get_snapshot()
+        print("[MusterBoxLifecycle] adapter v" .. snap.adapter_version
+              .. " lifecycle=" .. snap.lifecycle
+              .. " app_events=" .. snap.app_events
+              .. " suspend=" .. snap.suspend_count
+              .. " resume=" .. snap.resume_count
+              .. " focus_lost=" .. snap.focus_lost_count
+              .. " focus_gained=" .. snap.focus_gained_count)
+    end
+end
+
+function final(self)
+    -- Demonstrate the clean reset path (collection reload / runtime restart):
+    -- teardown of an existing runtime + cleared registries, safe to call
+    -- again on the next collection load.
+    if not self.reloaded then
+        self.reloaded = true
+        local ok = musterbox.reset()
+        print("[MusterBoxLifecycle] reset=" .. tostring(ok)
+              .. " lifecycle=" .. musterbox.get_lifecycle())
+    end
+end

@@ -65,8 +65,8 @@ These variables are read once at initialization and the process environment is n
 
 1. **Supply credentials at runtime** — never hardcode credentials in source files.
 2. **Use environment variables or secure vaults** — avoid configuration files with secrets.
-3. **Rotate API keys regularly** — the SDK supports live credential updates via `SessionManager::update_credentials()`.
-4. **Revoke unused sessions** — call `session.revoke()` when a session is no longer needed.
+3. **Rotate API keys regularly** — the SDK supports live credential updates via `SessionManager::store_credentials()`.
+4. **Revoke unused sessions** — call `SessionManager::logout()` when a session is no longer needed.
 5. **Do not log credentials** — if you wrap the SDK, ensure your logging does not capture credential values.
 6. **Limit credential scope** — use the least-privileged API key possible for your integration.
 

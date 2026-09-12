@@ -47,7 +47,10 @@ run_step "Doc build" cargo doc --workspace --no-deps
 # 5. Isolation check
 run_step "Isolation check" bash "$SCRIPT_DIR/check-isolation.sh"
 
-# 6. Config examples validation
+# 6. Network boundary check (Prompt 22D): SDK core owns all backend networking
+run_step "SDK boundary check" bash "$SCRIPT_DIR/check-sdk-boundaries.sh"
+
+# 7. Config examples validation
 echo -e "\n${YELLOW}=== Config examples validation ===${NC}"
 EXAMPLES_DIR="$REPO_ROOT/examples/configs"
 if [ -d "$EXAMPLES_DIR" ]; then

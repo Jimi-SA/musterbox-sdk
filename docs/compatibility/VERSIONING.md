@@ -5,8 +5,8 @@
 | Axis | Format | Example | Bumped when |
 |---|---|---|---|
 | SDK | SemVer | 1.0.0 | Any crate change |
-| ABI | packed u32 | 1.0.0 | C ABI surface changes |
-| Protocol | SemVer string | 1.0.0 | Wire format changes |
+| ABI | packed u32 | 1.2.0 | C ABI surface changes |
+| Protocol | two-part string | 1.0 | Wire format changes |
 
 ## ABI version
 

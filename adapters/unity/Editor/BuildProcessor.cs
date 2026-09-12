@@ -18,6 +18,16 @@ namespace MusterBox.Editor
         public void OnPreprocessBuild(BuildReport report)
         {
             Debug.Log("[MusterBox] Preprocessing build for " + report.summary.platform);
+            if (report.summary.platform == BuildTarget.WebGL)
+            {
+                // WebGL has no native ABI: the package ships a jslib plugin
+                // (Runtime/Plugins/WebGL/musterbox_webgl.jslib) that relays to
+                // the certified JS SDK. The game project must select the
+                // "MusterBox" WebGL template so window.MusterBoxWeb exists.
+                Debug.Log("[MusterBox] WebGL: using jslib bridge + MusterBox WebGL template " +
+                    "(Player Settings > WebGL > WebGL Template)");
+                return;
+            }
             ValidateNativeLibraries(report.summary.platform);
         }
 

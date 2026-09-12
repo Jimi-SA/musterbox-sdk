@@ -28,6 +28,7 @@ mod tests {
     fn raw_config() -> MusterBoxConfig {
         MusterBoxConfig {
             session: crate::SessionConfig::default(),
+            auth: crate::AuthConfig::default(),
             websocket: crate::WebSocketConfig::default(),
             schema_version: 1,
             game: GameConfig {

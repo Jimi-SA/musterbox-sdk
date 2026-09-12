@@ -5,7 +5,7 @@
 //! - `musterbox version` — Display SDK version information.
 //! - `musterbox workspace-info` — Display workspace crate inventory and status.
 //! - `musterbox init` — Interactive project initialization.
-//! - `musterbox login` — Mock authentication (no real backend).
+//! - `musterbox login` — Authenticate against the MusterBox backend.
 //! - `musterbox logout` — Clear local session.
 //! - `musterbox configure` — Interactive configuration editing.
 //! - `musterbox configure set <key=value>` — Non-interactive config updates.
@@ -77,6 +77,7 @@ mod pipeline_commands;
 mod sdk_commands;
 mod security_commands;
 mod session_commands;
+mod storage_commands;
 mod testkit_commands;
 mod transport_commands;
 mod websocket_commands;
@@ -133,6 +134,11 @@ enum Commands {
         #[command(subcommand)]
         action: pipeline_commands::PipelineAction,
     },
+    /// Storage journal commands
+    Storage {
+        #[command(subcommand)]
+        action: storage_commands::StorageAction,
+    },
     /// SDK introspection commands
     Sdk {
         #[command(subcommand)]
@@ -143,7 +149,7 @@ enum Commands {
         #[command(flatten)]
         args: init_commands::InitArgs,
     },
-    /// Mock authentication (no real backend)
+    /// Authenticate against the MusterBox backend
     Login {
         #[command(flatten)]
         args: init_commands::LoginArgs,
@@ -345,6 +351,41 @@ fn main() {
             }
             pipeline_commands::PipelineAction::Drain(a) => {
                 pipeline_commands::cmd_pipeline_drain(&a);
+            }
+        },
+        Commands::Storage { action } => match action {
+            storage_commands::StorageAction::Inspect { db, json } => {
+                storage_commands::cmd_storage_inspect(db.as_ref(), json);
+            }
+            storage_commands::StorageAction::Verify { db } => {
+                if let Err(e) = storage_commands::cmd_storage_verify(&db) {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            }
+            storage_commands::StorageAction::Smoke => {
+                if let Err(e) = storage_commands::cmd_storage_smoke() {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            }
+            storage_commands::StorageAction::Recover { db } => {
+                if let Err(e) = storage_commands::cmd_storage_recover(&db) {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            }
+            storage_commands::StorageAction::Compact { db, dry_run } => {
+                if let Err(e) = storage_commands::cmd_storage_compact(&db, dry_run) {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            }
+            storage_commands::StorageAction::Fixtures { db, test_data } => {
+                if let Err(e) = storage_commands::cmd_storage_fixtures(&db, test_data) {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
             }
         },
         Commands::Sdk { action } => match action {
@@ -627,6 +668,7 @@ fn cmd_config_generate(schema_version: u32, json: bool) {
         let cfg = musterbox_config::MusterBoxConfig {
             websocket: musterbox_config::WebSocketConfig::default(),
             session: musterbox_config::SessionConfig::default(),
+            auth: musterbox_config::AuthConfig::default(),
             schema_version,
             game: musterbox_config::GameConfig {
                 game_id: "my-game".to_owned(),
@@ -657,6 +699,14 @@ fn cmd_config_generate(schema_version: u32, json: bool) {
     println!("game_id = \"my-game\"");
     println!("display_name = \"My Game\"");
     println!("environment = \"sandbox\"");
+    println!();
+    println!("# [auth]");
+    println!("  # base_url_override = \"https://api.example.com/api/v1\"");
+    println!("  # device_id = \"device-1234\"");
+    println!("  # device_name = \"My Device\"");
+    println!("  # device_os = \"macos\"");
+    println!("  # one_click = false");
+    println!("  # clock_skew_grace_ms = 30000");
     println!();
     println!("# [sdk]");
     println!("  # log_level = \"info\"");

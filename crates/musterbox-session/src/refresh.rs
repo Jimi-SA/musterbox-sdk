@@ -54,6 +54,11 @@ impl RefreshCoordinator {
         self.refreshed.lock().map(|g| g.clone()).unwrap_or(None)
     }
 
+    /// Run a refresh outside the calling async context.
+    ///
+    /// Native-only: it uses a tokio blocking pool. Browser runtimes drive
+    /// refresh with their own async executor instead.
+    #[cfg(feature = "native")]
     pub async fn refresh_async(
         &self,
         current: &SessionCredentials,
@@ -173,6 +178,7 @@ mod tests {
         assert!(coordinator.try_start());
     }
 
+    #[cfg(feature = "native")]
     #[tokio::test]
     async fn successful_refresh() {
         let coordinator = RefreshCoordinator::new();
@@ -187,6 +193,7 @@ mod tests {
         assert!(latest.unwrap().access_token.starts_with("new-access-"));
     }
 
+    #[cfg(feature = "native")]
     #[tokio::test]
     async fn failed_refresh_returns_error() {
         let coordinator = RefreshCoordinator::new();
@@ -197,6 +204,7 @@ mod tests {
         assert!(matches!(result, RefreshResult::Failed(_)));
     }
 
+    #[cfg(feature = "native")]
     #[tokio::test]
     async fn concurrent_refresh_deduplicated() {
         let coordinator = Arc::new(RefreshCoordinator::new());

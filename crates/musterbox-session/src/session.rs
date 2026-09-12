@@ -47,6 +47,28 @@ impl SessionManager {
         self.store.load()
     }
 
+    /// Store pre-built credentials, typically issued by a backend
+    /// [`crate::auth::Authenticator`]. The session identifier and expiries
+    /// are taken from `credentials` verbatim.
+    pub fn store_credentials(&self, credentials: &SessionCredentials) -> Result<(), SessionError> {
+        if credentials.game_id != self.game_id {
+            return Err(SessionError::new(
+                SessionErrorCode::ScopeMismatch,
+                format!(
+                    "credentials for game {:?} cannot be stored in session for game {:?}",
+                    credentials.game_id, self.game_id
+                ),
+            ));
+        }
+        self.store.store(credentials)
+    }
+
+    /// The configured refresh threshold, in percent of token lifetime.
+    #[must_use]
+    pub const fn threshold_pct(&self) -> u8 {
+        self.threshold_pct
+    }
+
     pub fn access_token(&self) -> Result<Option<String>, SessionError> {
         Ok(self.store.load()?.map(|c| c.access_token))
     }
@@ -122,6 +144,7 @@ mod tests {
     use super::*;
     use crate::credential_store::InMemoryCredentialStore;
     use crate::refresh::MockTokenRefresher;
+    use uuid::Uuid;
 
     fn make_manager() -> SessionManager {
         SessionManager::new(
@@ -240,5 +263,49 @@ mod tests {
         let mgr = make_manager();
         let info = mgr.store_debug_info();
         assert_eq!(info, "no active session");
+    }
+
+    #[test]
+    fn store_credentials_preserves_session_id_and_expiry() {
+        let mgr = make_manager();
+        let session_id = Uuid::new_v4();
+        let creds = SessionCredentials {
+            access_token: "backend-access".into(),
+            refresh_token: "backend-refresh".into(),
+            resume_token: None,
+            game_id: "game-1".into(),
+            session_id,
+            issued_at_ms: 1_000,
+            access_token_expires_at_ms: 1_000 + 300_000,
+            refresh_token_expires_at_ms: 1_000 + 3_600_000,
+        };
+        mgr.store_credentials(&creds).unwrap();
+        let loaded = mgr.credentials().unwrap().expect("stored");
+        assert_eq!(loaded.session_id, session_id);
+        assert_eq!(
+            loaded.access_token_expires_at_ms,
+            creds.access_token_expires_at_ms
+        );
+    }
+
+    #[test]
+    fn store_credentials_rejects_scope_mismatch() {
+        let mgr = make_manager();
+        let creds = SessionCredentials::new(
+            "a".into(),
+            "b".into(),
+            None,
+            "other-game".into(),
+            300_000,
+            3_600_000,
+        );
+        let result = mgr.store_credentials(&creds);
+        assert_eq!(result.unwrap_err().code, SessionErrorCode::ScopeMismatch);
+    }
+
+    #[test]
+    fn threshold_pct_is_accessible() {
+        let mgr = make_manager();
+        assert_eq!(mgr.threshold_pct(), 80);
     }
 }

@@ -237,3 +237,23 @@ regression-test index, add-an-export checklist, known limitations.
 │                      (all out of 22B scope, documented)            │
 └────────────────────────────────────────────────────────────────────┘
 ```
+
+---
+
+## Prompt 22C Addendum — Auth ABI Change (ABI 1.1.0)
+
+22C replaced the placeholder/simulated auth flow with the real backend flow. The
+ABI impact on the Unity contract:
+
+| Item | 22B | 22C |
+|---|---|---|
+| `musterbox_authenticate` | `(handle, game_id, game_id_len, ctx_json, ctx_len, out_session_id)` — 6-arg | `(handle, auth_json, auth_json_len, out_session_id)` — 4-arg, credentials JSON `{"identifier","password"}` |
+| ABI version | `1.0.0` / `0x00010000` | `1.1.0` / `0x00010100` (`ABI_VERSION_*`, `MusterBoxAbi.Version`, `compatibility-manifest.json`) |
+| Session id | SDK stub id | real backend session id |
+| Unity surface | — | `AuthPayload{identifier,password}`, `MusterBoxSdk.Authenticate(identifier, password)` |
+| Ownership | — | tokens never cross the ABI; SDK owns the lifecycle |
+
+`AbiContractTests` renamed to `AbiVersionConstant_Is1_1_0`; Unity Rust binding
+(`musterbox_authenticate`) updated to the 4-arg form. All 18 exports retained —
+this was a signature change, not an export addition/removal. See
+`reports/PROMPT_22C_AUTHENTICATION_REPORT.md`.

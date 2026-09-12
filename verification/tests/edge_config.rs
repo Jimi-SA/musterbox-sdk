@@ -28,6 +28,7 @@ fn raw(env: Environment) -> MusterBoxConfig {
         },
         websocket: musterbox_config::WebSocketConfig::default(),
         session: musterbox_config::SessionConfig::default(),
+        auth: musterbox_config::AuthConfig::default(),
         transport: musterbox_config::TransportConfig::default(),
         diagnostics: musterbox_config::DiagnosticsConfig::default(),
     }

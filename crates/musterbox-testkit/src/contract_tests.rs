@@ -1,8 +1,17 @@
+use std::sync::Arc;
 use std::time::Instant;
 
 use musterbox_sdk::{MusterBoxSdk, ShutdownMode, TickBudget};
 
 use crate::fixture_generator::FixtureGenerator;
+use crate::mock_authenticator::MockAuthenticator;
+
+/// Initialize an SDK with an offline mock authenticator so session tests run
+/// without a live backend.
+fn initialize_offline(config: musterbox_config::ValidatedConfig) -> Result<MusterBoxSdk, String> {
+    MusterBoxSdk::initialize_with_authenticator(config, Arc::new(MockAuthenticator::new()))
+        .map_err(|e| format!("initialization failed: {e}"))
+}
 
 #[derive(Debug, Clone)]
 pub struct ContractTestResult {
@@ -221,12 +230,12 @@ fn test_event_polling() -> ContractTestResult {
 fn test_session_authentication() -> ContractTestResult {
     run_test("session_authentication", || {
         let config = FixtureGenerator::generate_validated_config();
-        let sdk =
-            MusterBoxSdk::initialize(config).map_err(|e| format!("initialization failed: {e}"))?;
+        let sdk = initialize_offline(config)?;
         sdk.start().map_err(|e| format!("start failed: {e}"))?;
-        let ctx = FixtureGenerator::generate_player_context();
-        sdk.authenticate("fixture-test-game", ctx)
+        let success = sdk
+            .authenticate("fixture@example.com", "fixture-password")
             .map_err(|e| format!("authenticate failed: {e}"))?;
+        assert_eq!(success.user["id"], "mock-user");
         let status = sdk.session_status();
         assert!(status.authenticated, "should be authenticated");
         sdk.shutdown(ShutdownMode::Graceful)
@@ -238,11 +247,9 @@ fn test_session_authentication() -> ContractTestResult {
 fn test_session_logout() -> ContractTestResult {
     run_test("session_logout", || {
         let config = FixtureGenerator::generate_validated_config();
-        let sdk =
-            MusterBoxSdk::initialize(config).map_err(|e| format!("initialization failed: {e}"))?;
+        let sdk = initialize_offline(config)?;
         sdk.start().map_err(|e| format!("start failed: {e}"))?;
-        let ctx = FixtureGenerator::generate_player_context();
-        sdk.authenticate("fixture-test-game", ctx)
+        sdk.authenticate("fixture@example.com", "fixture-password")
             .map_err(|e| format!("authenticate failed: {e}"))?;
         assert!(sdk.session_status().authenticated);
         sdk.logout().map_err(|e| format!("logout failed: {e}"))?;

@@ -44,7 +44,7 @@ impl CertificationReport {
     }
 }
 
-/// Renders a compact totals line, e.g. `52 passed / 52 total`.
+/// Renders a compact totals line, e.g. `54 passed / 54 total`.
 #[must_use]
 pub fn render_totals(summary: &CertificationSummary) -> String {
     if summary.skipped > 0 || summary.errors > 0 || summary.failed > 0 {

@@ -15,24 +15,29 @@ path = "src/main.rs"
 [lints]
 workspace = true
 
+[features]
+default = ["sqlite"]
+sqlite = ["musterbox-storage/sqlite"]
+
 [dependencies]
 clap.workspace = true
 dialoguer = "0.11"
-musterbox-core = { version = "0.1", path = "../musterbox-core" }
-musterbox-protocol = { version = "0.1", path = "../musterbox-protocol" }
-musterbox-config = { version = "0.1", path = "../musterbox-config" }
-musterbox-runtime = { version = "0.1", path = "../musterbox-runtime" }
-musterbox-transport = { version = "0.1", path = "../musterbox-transport" }
-musterbox-sdk = { version = "0.1", path = "../musterbox-sdk" }
-musterbox-ffi = { version = "0.1", path = "../musterbox-ffi" }
-musterbox-testkit = { version = "0.1", path = "../musterbox-testkit" }
-musterbox-diagnostics = { version = "0.1", path = "../musterbox-diagnostics" }
-musterbox-certification = { version = "0.1", path = "../musterbox-certification" }
+musterbox-core = { path = "../musterbox-core" }
+musterbox-protocol = { path = "../musterbox-protocol" }
+musterbox-config = { path = "../musterbox-config" }
+musterbox-runtime = { path = "../musterbox-runtime" }
+musterbox-transport = { path = "../musterbox-transport" }
+musterbox-sdk = { path = "../musterbox-sdk" }
+musterbox-ffi = { path = "../musterbox-ffi" }
+musterbox-storage = { path = "../musterbox-storage" }
+musterbox-testkit = { path = "../musterbox-testkit" }
+musterbox-diagnostics = { path = "../musterbox-diagnostics" }
+musterbox-certification = { path = "../musterbox-certification" }
 chrono = { version = "0.4", features = ["serde"] }
 serde.workspace = true
 serde_json.workspace = true
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tokio = { version = "1", features = ["rt", "macros", "time"] }
+tempfile = "3"
 toml = "0.8"
 toml_edit = "0.22"
 flate2 = "1"

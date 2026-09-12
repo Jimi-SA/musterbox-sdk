@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "build-tests",
+    "declaration": false
+  },
+  "include": ["tests", "src", "cc-shim.d.ts"]
+}

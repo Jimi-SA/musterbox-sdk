@@ -6,7 +6,7 @@ namespace MusterBox
     public class SdkEvent
     {
         public string type;
-        public string timestamp;
+        public long timestamp_ms;
         public string payload;
     }
 

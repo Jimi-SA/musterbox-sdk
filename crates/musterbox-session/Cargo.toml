@@ -8,16 +8,23 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["native"]
+# Native-only backend: tokio runtime bridge and the reqwest transport client.
+# Disable (default-features = false) for wasm32-unknown-unknown browser builds.
+native = ["dep:tokio", "dep:musterbox-transport"]
+
 [dependencies]
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-musterbox-protocol = { version = "0.1", path = "../musterbox-protocol" }
-musterbox-transport = { version = "0.1", path = "../musterbox-transport" }
+musterbox-protocol = { path = "../musterbox-protocol" }
+musterbox-transport = { path = "../musterbox-transport", optional = true }
+musterbox-time = { path = "../musterbox-time" }
 uuid = { workspace = true, features = ["v4", "serde"] }
 hmac = "0.12"
 sha2 = "0.10"
 base64 = "0.22"
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["time", "rt", "net", "macros"], optional = true }
 rand = { workspace = true }

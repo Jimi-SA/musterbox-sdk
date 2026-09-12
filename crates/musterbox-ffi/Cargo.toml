@@ -15,9 +15,8 @@ unsafe_code = "allow"
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [dependencies]
-musterbox-sdk = { version = "0.1", path = "../musterbox-sdk" }
-musterbox-protocol = { version = "0.1", path = "../musterbox-protocol" }
+musterbox-sdk = { path = "../musterbox-sdk" }
+musterbox-protocol = { path = "../musterbox-protocol" }
 
-libc = "0.2"
 serde_json = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }

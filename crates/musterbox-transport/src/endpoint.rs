@@ -5,6 +5,10 @@ use crate::error::TransportError;
 pub trait EndpointResolver: Send + Sync {
     fn resolve_control_plane_url(&self, path: &str) -> Result<String, TransportError>;
     fn environment(&self) -> Environment;
+    /// Return the control-plane base URL (no trailing slash, path components
+    /// stripped). Used to derive service-specific base URLs such as the
+    /// authentication API endpoint.
+    fn control_plane_base_url(&self) -> String;
 }
 
 #[derive(Debug, Clone)]
@@ -62,6 +66,10 @@ impl EndpointResolver for DefaultEndpointResolver {
 
     fn environment(&self) -> Environment {
         self.environment
+    }
+
+    fn control_plane_base_url(&self) -> String {
+        self.base_url.trim_end_matches('/').to_string()
     }
 }
 
@@ -126,5 +134,12 @@ mod tests {
     fn environment_roundtrip() {
         let r = DefaultEndpointResolver::new(Environment::Staging);
         assert_eq!(r.environment(), Environment::Staging);
+    }
+
+    #[test]
+    fn base_url_returns_trimmed() {
+        let r =
+            DefaultEndpointResolver::with_base_url(Environment::Sandbox, "https://x.dev/".into());
+        assert_eq!(r.control_plane_base_url(), "https://x.dev");
     }
 }

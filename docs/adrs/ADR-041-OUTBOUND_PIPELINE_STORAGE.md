@@ -46,11 +46,11 @@ Application calls send(msg)
        v
 ┌──────────────────────┐
 │ 1. Journal.append()   │  ← Crash-safe: message is durably stored
-│    status = PENDING   │
+│    state = 'pending'  │
 └──────────┬───────────┘
            v
 ┌──────────────────────┐
-│ 2. Serialize → Send   │  ← Network I/O
+│ 2. Claim batch → Send │  ← Network I/O
 │    via WebSocket      │
 └──────────┬───────────┘
            v
@@ -62,67 +62,73 @@ Application calls send(msg)
      ┌─────┴─────┐
      │           │
      v           v
-  Ack'd       Failed/Timeout
+  Ack'd      Failed/Timeout
      │           │
      v           v
-┌─────────┐ ┌──────────┐
-│ mark     │ │ mark      │
-│ COMPLETE │ │ PENDING   │
-│          │ │ (retry)   │
-└─────────┘ └──────────┘
+┌─────────┐ ┌──────────────┐
+│ mark     │ │ release/     │
+│ ack'd    │ │ retry;       │
+│          │ │ exhausts →   │
+│          │ │ dead_letter  │
+└─────────┘ └──────────────┘
 ```
 
 ### Journal Schema for Outbound Messages
 
-```rust
-pub enum OutboundStatus {
-    /// Written to journal, not yet sent.
-    Pending,
-    /// Sent, awaiting server acknowledgment.
-    InFlight,
-    /// Server acknowledged receipt.
-    Complete,
-    /// Server rejected or transient failure; will retry.
-    Failed { retry_count: u32, next_retry: DateTime<Utc> },
-    /// Permanently failed after exhausting retries.
-    DeadLetter,
-}
-```
+Outbound messages reuse the shared journal state model — there is no separate
+`OutboundStatus` enum. The `sdk_event_journal.state` column drives the
+pipeline:
+
+| State          | Meaning                                             |
+|----------------|-----------------------------------------------------|
+| `pending`      | Written, not yet claimed for send                   |
+| `claimed`      | Lease held by the pipeline while sending            |
+| `acknowledged` | Server acknowledged receipt                         |
+| `rejected`     | Server rejected; will not retry                     |
+| `dead_letter`  | Permanently failed via explicit `dead_letter()` (caller-initiated) |
+| `discarded`    | Dropped by operator or policy                       |
 
 The journal entry stores the full canonical envelope along with outbound
-metadata (target topic, priority, expiry). The envelope bytes are opaque
+metadata (attempt count, last error, lease). The envelope bytes are opaque
 to the journal.
 
 ### Recovery on Startup
 
-On startup, the outbound pipeline queries the journal for messages with status
-`Pending` or `Failed` and enqueues them for (re)transmission:
+On startup, the outbound pipeline claims pending messages for
+(re)transmission and recovers stale leases:
 
 ```rust
-pub async fn recover_outbound(&self) -> Result<Vec<OutboundEnvelope>, StorageError> {
-    self.journal
-        .query(JournalQuery {
-            status: Some(vec![OutboundStatus::Pending, OutboundStatus::Failed]),
-            limit: 10_000,
-            order: Order::Ascending,
-        })
-        .await
-}
+// Claim a batch of pending events for transmission.
+let batch = self
+    .journal
+    .claim_pending(ClaimRequest {
+        owner: lease_owner,
+        maximum_events: config.batch_size as usize,
+        maximum_bytes: max_batch_bytes,
+        lease_duration_secs: lease_duration,
+        now_ms,
+    });
+
+// Revert leases left behind by a previous crash.
+let report = self.journal.recover_expired_claims(now_ms);
 ```
+
+There is no background auto-recovery; the pipeline (or operator via
+`OutboundPipeline::recover_expired_claims`) invokes it explicitly.
 
 ### What Storage Guarantees
 
 | Property              | Guarantee                                |
 |-----------------------|------------------------------------------|
-| Durability            | Message is fsynced before send           |
+| Durability            | Message is persisted before send         |
 | Ordering              | Messages are sent in journal order       |
-| At-least-once         | Message retried until Complete or Dead   |
-| Crash recovery        | Pending/InFlight messages retried on boot|
+| At-least-once         | Message retried until ack, reject, or dead-letter |
+| Crash recovery        | Expired leases reverted; pending messages retried on next claim |
 | No double-send on ack | Server idempotency key prevents dups     |
 
 ### Idempotency
 
-Each outbound message carries a unique `message_id` (UUIDv7). The server uses
+Each outbound message carries a unique `message_id` (UUIDv4). The server uses
 this as an idempotency key. If the client crashes after sending but before
 receiving the ack, the retransmitted message is recognized as a duplicate
 by the server.
@@ -134,8 +140,9 @@ by the server.
 - **Crash safety**: Messages are durably persisted before any network I/O. A
   crash at any point in the pipeline does not lose messages.
 - **Reuse of existing infrastructure**: No new database tables or storage
-  backends. The `EventJournal` trait and its implementations (MemoryJournal,
-  SqliteJournal) serve both inbound and outbound paths.
+  backends. The `EventJournal` trait and its implementations
+  (`MemoryEventJournal`, `SqliteEventJournal`) serve both inbound and outbound
+  paths.
 - **Unified lifecycle management**: Retention, compaction, and backup policies
   apply to both inbound and outbound messages uniformly.
 - **Observability**: The journal provides an auditable log of all outbound
@@ -159,12 +166,13 @@ by the server.
 
 ### Risks
 
-- **InFlight ambiguity**: If a process crashes with messages in InFlight status,
-  on recovery those messages will be retransmitted. The server's idempotency
-  key prevents duplicate delivery, but the client may see a latency spike as
-  it re-sends potentially already-acknowledged messages. Mitigation: keep
-  InFlight windows small (default: 100 messages) to limit recovery retransmits.
-- **Journal compaction deletes unacknowledged messages**: If retention policy
-  compacts outbound messages before they are acknowledged, data loss occurs.
-  Mitigation: compaction policies respect OutboundStatus — messages in Pending
-  or InFlight status are exempt from compaction.
+- **Lease ambiguity**: If a process crashes while a message is claimed, on
+  recovery its expired lease is reverted and the message is retransmitted.
+  The server's idempotency key prevents duplicate delivery, but the client may
+  see a latency spike as it re-sends potentially already-acknowledged
+  messages. Mitigation: keep leases short and recover promptly.
+- **Journal compaction deletes unacknowledged messages**: If retention compacts
+  outbound messages before they are acknowledged, data loss occurs.
+  Mitigation: retention only touches terminal states
+  (`dead_letter`, `discarded`); `pending`/`claimed`/`acknowledged`/`rejected`
+  are never removed by `run_retention`.

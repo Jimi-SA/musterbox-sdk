@@ -196,6 +196,7 @@ fn full_config() -> MusterBoxConfig {
         },
         websocket: WebSocketConfig::default(),
         session: SessionConfig::default(),
+        auth: AuthConfig::default(),
         diagnostics: DiagnosticsConfig {
             enabled: true,
             include_platform_info: true,

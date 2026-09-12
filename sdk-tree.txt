@@ -1,0 +1,748 @@
+.
+├── .cargo
+│   └── config.toml
+├── .editorconfig
+├── .github
+│   └── workflows
+│       ├── ci.yml
+│       ├── cross-compile.yml
+│       ├── isolation.yml
+│       ├── miri.yml
+│       ├── release.yml
+│       └── security.yml
+├── .gitignore
+├── CHANGELOG.md
+├── CODE_OF_CONDUCT.md
+├── CONTRIBUTING.md
+├── Cargo.lock
+├── Cargo.toml
+├── LICENSE
+├── README.md
+├── SECURITY.md
+├── adapters
+│   ├── godot
+│   │   ├── README.md
+│   │   ├── addons
+│   │   │   └── musterbox
+│   │   │       ├── icons
+│   │   │       │   └── musterbox.svg
+│   │   │       ├── musterbox.gd
+│   │   │       ├── musterbox.gdextension
+│   │   │       └── plugin.cfg
+│   │   ├── demo
+│   │   │   ├── main.gd
+│   │   │   ├── project.godot
+│   │   │   └── scenes
+│   │   │       └── main.tscn
+│   │   ├── docs
+│   │   │   ├── API_REFERENCE.md
+│   │   │   ├── QUICKSTART.md
+│   │   │   └── TROUBLESHOOTING.md
+│   │   ├── rust
+│   │   │   ├── Cargo.toml
+│   │   │   └── src
+│   │   │       ├── config.rs
+│   │   │       ├── editor_plugin.rs
+│   │   │       ├── error.rs
+│   │   │       ├── event.rs
+│   │   │       ├── lib.rs
+│   │   │       ├── sdk.rs
+│   │   │       ├── secure_modal.rs
+│   │   │       ├── session.rs
+│   │   │       └── signals.rs
+│   │   └── tests
+│   │       ├── test_sdk_basic.gd
+│   │       └── test_sdk_signals.gd
+│   └── unity
+│       ├── CHANGELOG.md
+│       ├── Documentation~
+│       │   ├── API_REFERENCE.md
+│       │   ├── QUICKSTART.md
+│       │   └── TROUBLESHOOTING.md
+│       ├── Editor
+│       │   ├── BuildProcessor.cs
+│       │   ├── ConfigurationInspector.cs
+│       │   ├── DiagnosticsWindow.cs
+│       │   ├── NativePluginImporter.cs
+│       │   └── SetupWindow.cs
+│       ├── Plugins
+│       │   ├── Android
+│       │   ├── Linux
+│       │   ├── Windows
+│       │   ├── iOS
+│       │   └── macOS
+│       ├── README.md
+│       ├── Runtime
+│       │   ├── MusterBoxClient.cs
+│       │   ├── MusterBoxEvent.cs
+│       │   ├── MusterBoxSdk.cs
+│       │   ├── NativeBindings.cs
+│       │   ├── NativeTypes.cs
+│       │   └── Utilities
+│       │       ├── JsonHelper.cs
+│       │       ├── NativeString.cs
+│       │       ├── SdkEventParser.cs
+│       │       └── ThreadDispatcher.cs
+│       ├── Samples~
+│       │   ├── AdvancedIntegration
+│       │   │   ├── Scenes
+│       │   │   └── Scripts
+│       │   │       ├── EventLogger.cs
+│       │   │       └── SessionManager.cs
+│       │   └── BasicIntegration
+│       │       ├── Scenes
+│       │       └── Scripts
+│       │           └── DemoManager.cs
+│       ├── Tests
+│       │   ├── Editor
+│       │   │   └── ConfigurationTests.cs
+│       │   └── Runtime
+│       │       ├── AbiContractTests.cs
+│       │       └── MusterBoxSdkTests.cs
+│       └── package.json
+├── clippy.toml
+├── compatibility-matrix.json
+├── crates
+│   ├── musterbox-certification
+│   │   ├── Cargo.toml
+│   │   ├── examples
+│   │   │   └── compatibility_matrix.rs
+│   │   └── src
+│   │       ├── lib.rs
+│   │       ├── matrix.rs
+│   │       ├── report.rs
+│   │       ├── runner.rs
+│   │       ├── scenarios
+│   │       │   ├── config.rs
+│   │       │   ├── events.rs
+│   │       │   ├── installation.rs
+│   │       │   ├── lifecycle.rs
+│   │       │   ├── mod.rs
+│   │       │   ├── network.rs
+│   │       │   ├── platform.rs
+│   │       │   ├── protocol.rs
+│   │       │   ├── security.rs
+│   │       │   └── session.rs
+│   │       ├── suite.rs
+│   │       └── verdict.rs
+│   ├── musterbox-cli
+│   │   ├── Cargo.toml
+│   │   ├── fixtures
+│   │   │   ├── README.md
+│   │   │   └── protocol
+│   │   │       └── v1
+│   │   │           ├── invalid
+│   │   │           │   ├── 01-wrong-major-version.json
+│   │   │           │   ├── 02-empty-message-id.json
+│   │   │           │   ├── 03-control-character-in-id.json
+│   │   │           │   ├── 04-invalid-timestamp-month.json
+│   │   │           │   ├── 05-timestamp-not-utc.json
+│   │   │           │   ├── 06-missing-required-metadata.json
+│   │   │           │   ├── 07-unknown-command-kind.json
+│   │   │           │   ├── 08-unknown-event-source.json
+│   │   │           │   ├── 09-missing-command-kind.json
+│   │   │           │   ├── 10-invalid-ack-status.json
+│   │   │           │   ├── 11-extra-fields.json
+│   │   │           │   └── 12-payload-nesting-too-deep.json
+│   │   │           └── valid
+│   │   │               ├── 01-command-sdk-initialize.json
+│   │   │               ├── 02-command-session-open.json
+│   │   │               ├── 03-command-event-submission.json
+│   │   │               ├── 04-command-health-check.json
+│   │   │               ├── 05-command-compatibility-check.json
+│   │   │               ├── 06-command-flush.json
+│   │   │               ├── 07-event-sdk-ready.json
+│   │   │               ├── 08-event-session-opened.json
+│   │   │               ├── 09-event-gameplay-observation.json
+│   │   │               ├── 10-event-configuration-accepted.json
+│   │   │               ├── 11-response-accepted.json
+│   │   │               ├── 12-response-rejected.json
+│   │   │               ├── 13-response-deferred.json
+│   │   │               ├── 14-ack-received.json
+│   │   │               ├── 15-ack-duplicate.json
+│   │   │               └── 16-command-with-trace-and-extensions.json
+│   │   ├── src
+│   │   │   ├── build_commands.rs
+│   │   │   ├── certification_commands.rs
+│   │   │   ├── diagnostics_commands.rs
+│   │   │   ├── doctor_commands.rs
+│   │   │   ├── init_commands.rs
+│   │   │   ├── main.rs
+│   │   │   ├── pipeline_commands.rs
+│   │   │   ├── sdk_commands.rs
+│   │   │   ├── security_commands.rs
+│   │   │   ├── session_commands.rs
+│   │   │   ├── storage_commands.rs
+│   │   │   ├── testkit_commands.rs
+│   │   │   ├── transport_commands.rs
+│   │   │   └── websocket_commands.rs
+│   │   └── tests
+│   │       └── cli_integration.rs
+│   ├── musterbox-client
+│   │   ├── Cargo.toml
+│   │   └── src
+│   │       ├── error.rs
+│   │       ├── lib.rs
+│   │       └── pipeline.rs
+│   ├── musterbox-config
+│   │   ├── Cargo.toml
+│   │   ├── src
+│   │   │   ├── defaults.rs
+│   │   │   ├── error.rs
+│   │   │   ├── fingerprint.rs
+│   │   │   ├── lib.rs
+│   │   │   ├── normalize.rs
+│   │   │   ├── parse.rs
+│   │   │   ├── redact.rs
+│   │   │   ├── schema.rs
+│   │   │   └── validate.rs
+│   │   └── tests
+│   │       └── integration_tests.rs
+│   ├── musterbox-core
+│   │   ├── Cargo.toml
+│   │   └── src
+│   │       └── lib.rs
+│   ├── musterbox-diagnostics
+│   │   ├── Cargo.toml
+│   │   └── src
+│   │       ├── bundle.rs
+│   │       ├── doctor.rs
+│   │       ├── health.rs
+│   │       ├── lib.rs
+│   │       ├── logging.rs
+│   │       ├── metrics.rs
+│   │       └── redaction.rs
+│   ├── musterbox-e2e
+│   │   ├── Cargo.toml
+│   │   ├── src
+│   │   │   ├── client.rs
+│   │   │   ├── config.rs
+│   │   │   ├── harness.rs
+│   │   │   ├── keycloak.rs
+│   │   │   └── lib.rs
+│   │   └── tests
+│   │       ├── boundary_enforcement.rs
+│   │       ├── common
+│   │       │   └── mod.rs
+│   │       ├── keycloak_verify.rs
+│   │       ├── tournament.rs
+│   │       ├── wallet_lifecycle.rs
+│   │       └── withdrawal.rs
+│   ├── musterbox-event-plane
+│   │   ├── Cargo.toml
+│   │   └── src
+│   │       ├── error.rs
+│   │       ├── heartbeat.rs
+│   │       ├── lib.rs
+│   │       ├── resume.rs
+│   │       ├── sequence.rs
+│   │       ├── state_machine.rs
+│   │       └── websocket.rs
+│   ├── musterbox-ffi
+│   │   ├── Cargo.toml
+│   │   ├── src
+│   │   │   ├── lib.rs
+│   │   │   └── security.rs
+│   │   └── tests
+│   │       └── abi_contract.rs
+│   ├── musterbox-native
+│   │   ├── Cargo.toml
+│   │   └── src
+│   │       └── lib.rs
+│   ├── musterbox-protocol
+│   │   ├── Cargo.toml
+│   │   ├── fixtures
+│   │   │   ├── README.md
+│   │   │   └── protocol
+│   │   │       └── v1
+│   │   │           ├── invalid
+│   │   │           │   ├── 01-wrong-major-version.json
+│   │   │           │   ├── 02-empty-message-id.json
+│   │   │           │   ├── 03-control-character-in-id.json
+│   │   │           │   ├── 04-invalid-timestamp-month.json
+│   │   │           │   ├── 05-timestamp-not-utc.json
+│   │   │           │   ├── 06-missing-required-metadata.json
+│   │   │           │   ├── 07-unknown-command-kind.json
+│   │   │           │   ├── 08-unknown-event-source.json
+│   │   │           │   ├── 09-missing-command-kind.json
+│   │   │           │   ├── 10-invalid-ack-status.json
+│   │   │           │   ├── 11-extra-fields.json
+│   │   │           │   └── 12-payload-nesting-too-deep.json
+│   │   │           └── valid
+│   │   │               ├── 01-command-sdk-initialize.json
+│   │   │               ├── 02-command-session-open.json
+│   │   │               ├── 03-command-event-submission.json
+│   │   │               ├── 04-command-health-check.json
+│   │   │               ├── 05-command-compatibility-check.json
+│   │   │               ├── 06-command-flush.json
+│   │   │               ├── 07-event-sdk-ready.json
+│   │   │               ├── 08-event-session-opened.json
+│   │   │               ├── 09-event-gameplay-observation.json
+│   │   │               ├── 10-event-configuration-accepted.json
+│   │   │               ├── 11-response-accepted.json
+│   │   │               ├── 12-response-rejected.json
+│   │   │               ├── 13-response-deferred.json
+│   │   │               ├── 14-ack-received.json
+│   │   │               ├── 15-ack-duplicate.json
+│   │   │               └── 16-command-with-trace-and-extensions.json
+│   │   ├── src
+│   │   │   ├── ack.rs
+│   │   │   ├── batch.rs
+│   │   │   ├── canonical.rs
+│   │   │   ├── category.rs
+│   │   │   ├── command.rs
+│   │   │   ├── compatibility.rs
+│   │   │   ├── error.rs
+│   │   │   ├── error_types.rs
+│   │   │   ├── event.rs
+│   │   │   ├── extension.rs
+│   │   │   ├── fingerprint.rs
+│   │   │   ├── id.rs
+│   │   │   ├── lib.rs
+│   │   │   ├── metadata.rs
+│   │   │   ├── registry.rs
+│   │   │   ├── response.rs
+│   │   │   ├── sequence.rs
+│   │   │   ├── timestamp.rs
+│   │   │   ├── validate.rs
+│   │   │   ├── value.rs
+│   │   │   └── version.rs
+│   │   └── tests
+│   │       ├── golden_fixtures.rs
+│   │       └── schema_parity.rs
+│   ├── musterbox-runtime
+│   │   ├── Cargo.toml
+│   │   └── src
+│   │       ├── cancel.rs
+│   │       ├── clock.rs
+│   │       ├── command_queue.rs
+│   │       ├── config.rs
+│   │       ├── error.rs
+│   │       ├── event_queue.rs
+│   │       ├── health.rs
+│   │       ├── lib.rs
+│   │       ├── lifecycle.rs
+│   │       ├── runtime.rs
+│   │       ├── timer.rs
+│   │       └── worker.rs
+│   ├── musterbox-sdk
+│   │   ├── Cargo.toml
+│   │   ├── examples
+│   │   │   └── wallet_stream_e2e.rs
+│   │   └── src
+│   │       ├── error.rs
+│   │       ├── event.rs
+│   │       ├── handle.rs
+│   │       ├── lib.rs
+│   │       ├── purchase.rs
+│   │       ├── security.rs
+│   │       ├── status.rs
+│   │       └── wallet.rs
+│   ├── musterbox-session
+│   │   ├── Cargo.toml
+│   │   └── src
+│   │       ├── auth.rs
+│   │       ├── credential_store.rs
+│   │       ├── credentials.rs
+│   │       ├── error.rs
+│   │       ├── jwt.rs
+│   │       ├── lib.rs
+│   │       ├── redact.rs
+│   │       ├── refresh.rs
+│   │       └── session.rs
+│   ├── musterbox-storage
+│   │   ├── Cargo.toml
+│   │   └── src
+│   │       ├── error.rs
+│   │       ├── journal.rs
+│   │       ├── lib.rs
+│   │       ├── memory.rs
+│   │       ├── model.rs
+│   │       ├── retry.rs
+│   │       ├── sqlite.rs
+│   │       └── transition.rs
+│   ├── musterbox-testkit
+│   │   ├── Cargo.toml
+│   │   └── src
+│   │       ├── contract_tests.rs
+│   │       ├── deterministic_session.rs
+│   │       ├── failure_simulator.rs
+│   │       ├── fake_server.rs
+│   │       ├── fixture_generator.rs
+│   │       ├── headless_server.rs
+│   │       ├── lib.rs
+│   │       ├── mock_authenticator.rs
+│   │       ├── mock_http.rs
+│   │       ├── mock_websocket.rs
+│   │       ├── runtime_harness.rs
+│   │       └── storage_harness.rs
+│   └── musterbox-transport
+│       ├── Cargo.toml
+│       ├── src
+│       │   ├── client.rs
+│       │   ├── correlation.rs
+│       │   ├── endpoint.rs
+│       │   ├── error.rs
+│       │   ├── idempotency.rs
+│       │   ├── lib.rs
+│       │   ├── message.rs
+│       │   ├── redact.rs
+│       │   └── retry.rs
+│       └── tests
+│           └── mock_server.rs
+├── deny.toml
+├── docs
+│   ├── SDK_BOUNDARIES.md
+│   ├── adrs
+│   │   ├── ADR-037-WEBSOCKET_LIBRARY_CHOICE.md
+│   │   ├── ADR-038-CONNECTION_STATE_MACHINE.md
+│   │   ├── ADR-039-RESUME_TOKEN_PROTOCOL.md
+│   │   ├── ADR-040-SEQUENCE_TRACKING.md
+│   │   ├── ADR-041-OUTBOUND_PIPELINE_STORAGE.md
+│   │   ├── ADR-042-BATCHING_STRATEGY.md
+│   │   ├── ADR-043-SHORT_LIVED_CREDENTIALS.md
+│   │   ├── ADR-044-TOKEN_REFRESH_COORDINATION.md
+│   │   ├── ADR-045-CREDENTIAL_STORAGE_DELEGATION.md
+│   │   ├── ADR-046-REDACTION_POLICY.md
+│   │   ├── ADR-047-SDK-PUBLIC-API-DESIGN.md
+│   │   ├── ADR-048-C-ABI-BOUNDARY.md
+│   │   ├── ADR-049-OPAQUE-HANDLE-PATTERN.md
+│   │   ├── ADR-050-PANIC-CONTAINMENT-STRATEGY.md
+│   │   ├── ADR-051-VERSION-NEGOTIATION.md
+│   │   ├── ADR-052-SDK-DISTRIBUTION-AND-PACKAGING.md
+│   │   ├── ADR-053-CLI-SCAFFOLDER-DESIGN.md
+│   │   ├── ADR-054-UNITY-PACKAGE-STRUCTURE.md
+│   │   ├── ADR-055-PINVOKE-STRATEGY.md
+│   │   ├── ADR-056-UNITY-LIFECYCLE-INTEGRATION.md
+│   │   ├── ADR-057-CROSS-PLATFORM-NATIVE-LIBRARY-DISTRIBUTION.md
+│   │   ├── ADR-058-godot-adapter-architecture.md
+│   │   ├── ADR-059-godot-api-surface.md
+│   │   ├── ADR-060-testkit-architecture.md
+│   │   ├── ADR-061-contract-test-framework.md
+│   │   ├── ADR-062-failure-simulation-design.md
+│   │   ├── ADR-063-headless-test-server.md
+│   │   ├── ADR-064-diagnostics-crate-design.md
+│   │   ├── ADR-065-structured-logging-design.md
+│   │   ├── ADR-066-metrics-registry-design.md
+│   │   ├── ADR-067-health-check-system.md
+│   │   ├── ADR-068-diagnostic-bundles.md
+│   │   ├── ADR-069-supply-chain-security-policy.md
+│   │   ├── ADR-070-redaction-policy.md
+│   │   ├── ADR-071-unified-versioning-strategy.md
+│   │   ├── ADR-072-reproducible-cross-platform-builds.md
+│   │   ├── ADR-073-release-artifact-signing-and-verification.md
+│   │   ├── ADR-074-certification-suite.md
+│   │   ├── ADR-075-compatibility-matrix.md
+│   │   └── ADR-076-production-certification-gate.md
+│   ├── architecture
+│   │   ├── EVENT_JOURNAL_LIFECYCLE.md
+│   │   ├── FFI_ARCHITECTURE.md
+│   │   ├── OUTBOUND_PIPELINE_ARCHITECTURE.md
+│   │   ├── PROTOCOL_INDEPENDENCE_RULES.md
+│   │   ├── README.md
+│   │   ├── RUNTIME_ARCHITECTURE.md
+│   │   ├── RUNTIME_LIFECYCLE.md
+│   │   ├── RUNTIME_SUPERVISION.md
+│   │   ├── SDK_ARCHITECTURE.md
+│   │   ├── SDK_ARCHITECTURE_CONTRACT.md
+│   │   ├── SESSION_LIFECYCLE.md
+│   │   ├── STORAGE_ARCHITECTURE.md
+│   │   ├── STORAGE_RUNTIME_INTEGRATION.md
+│   │   └── WEBSOCKET_STATE_MACHINE.md
+│   ├── compatibility
+│   │   ├── COMPATIBILITY_MATRIX.md
+│   │   ├── README.md
+│   │   ├── RESUME_PROTOCOL.md
+│   │   ├── RUNTIME_MODES.md
+│   │   ├── STORAGE_SCHEMA_VERSIONING.md
+│   │   ├── UPGRADE_GUIDE.md
+│   │   └── VERSIONING.md
+│   ├── configuration
+│   │   ├── CONFIGURATION_ERROR_CODES.md
+│   │   ├── CONFIGURATION_GUIDE.md
+│   │   ├── CONFIGURATION_SECURITY_POLICY.md
+│   │   └── CONFIGURATION_VERSIONING.md
+│   ├── decisions
+│   │   ├── ADR-001-repository-isolation.md
+│   │   ├── ADR-002-rust-core-thin-adapters.md
+│   │   ├── ADR-003-backend-authoritative.md
+│   │   ├── ADR-004-stable-boundary-contracts.md
+│   │   ├── ADR-005-command-event-architecture.md
+│   │   ├── ADR-006-ffi-safety-boundary.md
+│   │   ├── ADR-007-no-secrets-in-clients.md
+│   │   ├── ADR-008-configuration-file-format.md
+│   │   ├── ADR-009-configuration-validation-strategy.md
+│   │   ├── ADR-010-configuration-fingerprinting.md
+│   │   ├── ADR-011-configuration-secret-redaction.md
+│   │   ├── ADR-012-protocol-error-code-prefix.md
+│   │   ├── ADR-013-timestamp-rfc3339-utc.md
+│   │   ├── ADR-014-protocol-value-serialization.md
+│   │   ├── ADR-015-identifier-validation-rules.md
+│   │   ├── ADR-016-protocol-message-registry.md
+│   │   ├── ADR-017-json-canonicalization.md
+│   │   ├── ADR-018-cli-protocol-commands.md
+│   │   ├── ADR-019-runtime-owns-no-engine-objects.md
+│   │   ├── ADR-020-bounded-command-and-event-queues.md
+│   │   ├── ADR-021-manual-and-threaded-runtime-modes.md
+│   │   ├── ADR-022-cooperative-cancellation.md
+│   │   ├── ADR-023-supervised-worker-model.md
+│   │   ├── ADR-024-validated-messages-only.md
+│   │   ├── ADR-025-polling-instead-of-callbacks.md
+│   │   ├── ADR-026-pluggable-storage-backends.md
+│   │   ├── ADR-027-sqlite-as-initial-durable-journal.md
+│   │   ├── ADR-028-durable-event-journal-lifecycle.md
+│   │   ├── ADR-029-atomic-leases-for-transport.md
+│   │   ├── ADR-030-no-permanent-secrets-in-storage.md
+│   │   ├── ADR-031-bounded-storage-and-retention.md
+│   │   ├── ADR-032-stored-messages-are-revalidated.md
+│   │   ├── ADR-033-reqwest-rustls.md
+│   │   ├── ADR-034-idempotency-keys.md
+│   │   ├── ADR-035-backoff-jitter.md
+│   │   ├── ADR-036-http-vs-ws.md
+│   │   ├── ADR-077-SDK-facilitator-backend-authority.md
+│   │   ├── ADR-078-MPC-only-wallet-mandate.md
+│   │   ├── ADR-080-native-owned-secure-purchase-lifecycle.md
+│   │   ├── ADR-081-sdk-architecture-boundaries.md
+│   │   ├── ADR-082-production-authentication.md
+│   │   ├── ADR-083-sdk-boundary-enforcement.md
+│   │   ├── ADR-084-release-packaging-and-distribution.md
+│   │   └── README.md
+│   ├── development
+│   │   └── README.md
+│   ├── integration
+│   │   ├── CLI_COMMANDS.md
+│   │   ├── CLI_GUIDE.md
+│   │   ├── CONTRACT_TESTS.md
+│   │   ├── C_API_REFERENCE.md
+│   │   ├── DIAGNOSTIC_BUNDLES.md
+│   │   ├── DOCTOR_COMMAND.md
+│   │   ├── FAILURE_SIMULATION.md
+│   │   ├── FIXTURE_GENERATION.md
+│   │   ├── OBSERVABILITY_GUIDE.md
+│   │   ├── OUTBOUND_PIPELINE_GUIDE.md
+│   │   ├── PIPELINE_ERROR_CODES.md
+│   │   ├── PURCHASE_FLOW_GUIDE.md
+│   │   ├── QUICKSTART.md
+│   │   ├── README.md
+│   │   ├── RUNTIME_API_GUIDE.md
+│   │   ├── RUNTIME_ERROR_CODES.md
+│   │   ├── SDK_LIFECYCLE.md
+│   │   ├── SESSION_ERROR_CODES.md
+│   │   ├── SESSION_SECURITY_GUIDE.md
+│   │   ├── STORAGE_API_GUIDE.md
+│   │   ├── STORAGE_CLI_GUIDE.md
+│   │   ├── STORAGE_ERROR_CODES.md
+│   │   ├── TESTKIT_GUIDE.md
+│   │   ├── TRANSPORT_API_GUIDE.md
+│   │   ├── TRANSPORT_ERROR_CODES.md
+│   │   ├── TRANSPORT_SECURITY.md
+│   │   ├── WEBSOCKET_API_GUIDE.md
+│   │   └── WEBSOCKET_ERROR_CODES.md
+│   ├── operations
+│   │   ├── ARTIFACT_VERIFICATION.md
+│   │   ├── CERTIFICATION_SUITE.md
+│   │   ├── COMPATIBILITY_MANIFEST.md
+│   │   ├── CROSS_COMPILATION_GUIDE.md
+│   │   ├── MIRI_VERIFICATION.md
+│   │   ├── PRODUCTION_READINESS.md
+│   │   ├── RELEASE_CHECKLIST.md
+│   │   ├── RELEASE_PROCESS.md
+│   │   ├── SBOM_GENERATION.md
+│   │   ├── STORAGE_COMPACTION.md
+│   │   └── STORAGE_RECOVERY.md
+│   ├── protocol
+│   │   ├── PROTOCOL_ARCHITECTURE.md
+│   │   ├── PROTOCOL_ERROR_CODES.md
+│   │   ├── PROTOCOL_FINGERPRINTING.md
+│   │   ├── PROTOCOL_IDENTIFIERS.md
+│   │   ├── PROTOCOL_REGISTRY.md
+│   │   ├── PROTOCOL_TIMESTAMPS.md
+│   │   ├── PROTOCOL_VALUES.md
+│   │   └── PROTOCOL_VERSIONING.md
+│   ├── security
+│   │   ├── CREDENTIAL_SECURITY.md
+│   │   ├── DEPENDENCY_POLICY.md
+│   │   ├── FFI_SAFETY.md
+│   │   ├── FUZZ_TESTING.md
+│   │   ├── README.md
+│   │   ├── REDACTION_POLICY.md
+│   │   ├── RELEASE_SIGNING.md
+│   │   ├── RUNTIME_PANIC_CONTAINMENT.md
+│   │   ├── RUNTIME_THREAD_SAFETY.md
+│   │   ├── SBOM.md
+│   │   ├── SECRET_DETECTION.md
+│   │   ├── STORAGE_CORRUPTION_POLICY.md
+│   │   ├── STORAGE_DATA_POLICY.md
+│   │   ├── STORAGE_TRUST_MODEL.md
+│   │   ├── TRANSPORT_SECURITY.md
+│   │   ├── WALLET_SECURITY_POLICY.md
+│   │   └── WEBSOCKET_TRUST_MODEL.md
+│   └── unity
+│       └── ABI_GUIDE.md
+├── examples
+│   ├── config
+│   │   └── invalid
+│   ├── configs
+│   │   ├── complete.musterbox.toml
+│   │   ├── invalid
+│   │   │   ├── bad-retry.musterbox.toml
+│   │   │   ├── bad-version.musterbox.toml
+│   │   │   ├── batch-exceeds-queue.musterbox.toml
+│   │   │   ├── debug-in-production.musterbox.toml
+│   │   │   ├── empty-game-id.musterbox.toml
+│   │   │   ├── secret-in-config.musterbox.toml
+│   │   │   ├── whitespace-game-id.musterbox.toml
+│   │   │   └── zero-batch.musterbox.toml
+│   │   ├── local-dev.musterbox.toml
+│   │   ├── minimal.musterbox.toml
+│   │   ├── production-safe.musterbox.toml
+│   │   ├── sandbox.musterbox.toml
+│   │   └── staging.musterbox.toml
+│   ├── godot-demo
+│   │   └── README.md
+│   ├── reference-game
+│   │   ├── Cargo.lock
+│   │   ├── Cargo.toml
+│   │   ├── reference-game-execution.jsonl
+│   │   └── src
+│   │       └── main.rs
+│   ├── rust-headless
+│   │   ├── Cargo.lock
+│   │   ├── Cargo.toml
+│   │   ├── README.md
+│   │   └── src
+│   │       └── main.rs
+│   └── unity-demo
+│       └── README.md
+├── fixtures
+│   ├── README.md
+│   └── protocol
+│       └── v1
+│           ├── invalid
+│           │   ├── 01-wrong-major-version.json
+│           │   ├── 02-empty-message-id.json
+│           │   ├── 03-control-character-in-id.json
+│           │   ├── 04-invalid-timestamp-month.json
+│           │   ├── 05-timestamp-not-utc.json
+│           │   ├── 06-missing-required-metadata.json
+│           │   ├── 07-unknown-command-kind.json
+│           │   ├── 08-unknown-event-source.json
+│           │   ├── 09-missing-command-kind.json
+│           │   ├── 10-invalid-ack-status.json
+│           │   ├── 11-extra-fields.json
+│           │   └── 12-payload-nesting-too-deep.json
+│           └── valid
+│               ├── 01-command-sdk-initialize.json
+│               ├── 02-command-session-open.json
+│               ├── 03-command-event-submission.json
+│               ├── 04-command-health-check.json
+│               ├── 05-command-compatibility-check.json
+│               ├── 06-command-flush.json
+│               ├── 07-event-sdk-ready.json
+│               ├── 08-event-session-opened.json
+│               ├── 09-event-gameplay-observation.json
+│               ├── 10-event-configuration-accepted.json
+│               ├── 11-response-accepted.json
+│               ├── 12-response-rejected.json
+│               ├── 13-response-deferred.json
+│               ├── 14-ack-received.json
+│               ├── 15-ack-duplicate.json
+│               └── 16-command-with-trace-and-extensions.json
+├── include
+│   └── musterbox_ffi.h
+├── reports
+│   ├── BACKEND_INFRASTRUCTURE_REPORT.md
+│   ├── BACKEND_TEST_RESULTS_REPORT.md
+│   ├── PROMPT_10_GODOT_TESTKIT_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_11_OBSERVABILITY_SECURITY_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_12_RELEASE_AUTOMATION_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_13_CERTIFICATION_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_15_SECURITY_REMEDIATION_REPORT.md
+│   ├── PROMPT_17_BOUNDARY_ENFORCEMENT_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_18_SDK_FINAL_POLISH_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_1_SDK_FOUNDATION_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_22A_ARCHITECTURE_BOUNDARY_REPORT.md
+│   ├── PROMPT_22B_UNITY_ABI_CONTRACT_REPORT.md
+│   ├── PROMPT_22C_AUTHENTICATION_REPORT.md
+│   ├── PROMPT_22D_BOUNDARY_ENFORCEMENT_REPORT.md
+│   ├── PROMPT_22E_CHECKSUMS_INTEGRITY_REPORT.md
+│   ├── PROMPT_22E_CI_RELEASE_WORKFLOW_REPORT.md
+│   ├── PROMPT_22E_CLI_PACKAGING_REPORT.md
+│   ├── PROMPT_22E_DIST_LAYOUT_REPORT.md
+│   ├── PROMPT_22E_ENGINE_PACKAGING_REPORT.md
+│   ├── PROMPT_22E_MANIFEST_VERIFICATION_REPORT.md
+│   ├── PROMPT_22E_NATIVE_CROSS_BUILD_REPORT.md
+│   ├── PROMPT_22E_QUALITY_GATE_REPORT.md
+│   ├── PROMPT_22E_RELEASE_PACKAGING_REPORT.md
+│   ├── PROMPT_22E_SBOM_PROVENANCE_REPORT.md
+│   ├── PROMPT_22E_SECURITY_AUDIT_REPORT.md
+│   ├── PROMPT_22E_VERSION_UNIFICATION_REPORT.md
+│   ├── PROMPT_2_CONFIG_SYSTEM_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_3_PROTOCOL_CONTRACTS_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_4_RUNTIME_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_5_STORAGE_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_6_TRANSPORT_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_7_LIVE_COMMUNICATION_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_8_PUBLIC_API_ACCEPTANCE_REPORT.md
+│   ├── PROMPT_9_CLI_UNITY_ACCEPTANCE_REPORT.md
+│   ├── SDK_DISCOVERY_REPORT_21.5.md
+│   ├── SDK_EMPIRICAL_VERIFICATION_REPORT.md
+│   └── certification
+│       └── CERTIFICATION_REPORT.md
+├── rust-toolchain.toml
+├── rustfmt.toml
+├── schemas
+│   ├── README.md
+│   ├── protocol
+│   │   └── protocol-v1.schema.json
+│   └── reserved
+│       └── placeholder.rs
+├── scripts
+│   ├── check-abi-symbols.sh
+│   ├── check-isolation.sh
+│   ├── check-licenses.sh
+│   ├── check-sdk-boundaries.sh
+│   ├── check-secrets.sh
+│   ├── fuzz-ffi.sh
+│   ├── fuzz-parsers.sh
+│   ├── generate-changelog.sh
+│   ├── generate-checksums.sh
+│   ├── generate-compatibility-matrix.sh
+│   ├── generate-sbom.sh
+│   ├── inspect-binaries.sh
+│   ├── package-cli.sh
+│   ├── package-docs.sh
+│   ├── package-godot.sh
+│   ├── package-unity.sh
+│   ├── run-certification.sh
+│   ├── setup-cross-compile.sh
+│   ├── sign-release.sh
+│   ├── validate-sbom.sh
+│   └── verify-workspace.sh
+├── sdk-tree.txt
+├── verification
+│   ├── Cargo.lock
+│   ├── Cargo.toml
+│   ├── REPORT.md
+│   └── tests
+│       ├── edge_cli.rs
+│       ├── edge_config.rs
+│       ├── edge_ffi.rs
+│       ├── edge_pipeline.rs
+│       ├── edge_protocol.rs
+│       ├── edge_runtime.rs
+│       ├── edge_session.rs
+│       ├── edge_storage.rs
+│       ├── edge_transport.rs
+│       ├── fuzz.rs
+│       ├── loom_concurrency.rs
+│       ├── proptest.proptest-regressions
+│       ├── proptest.rs
+│       └── stress.rs
+└── xtask
+    ├── Cargo.toml
+    └── src
+        ├── main.rs
+        └── release.rs
+
+130 directories, 616 files

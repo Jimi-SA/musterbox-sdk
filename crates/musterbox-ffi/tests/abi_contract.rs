@@ -4,7 +4,7 @@
 //! C-ABI consumer) depends on:
 //!   - `MusterBoxFfiResult` discriminants 0..=4
 //!   - `repr(C)` struct layouts (2x`usize` handles/buffers, 16-byte status on 64-bit)
-//!   - ABI version composition (1.0.0 -> `0x0001_0000`)
+//!   - ABI version composition (1.2.0 -> `0x0001_0200`)
 //!   - static, process-lifetime version strings
 //!   - end-to-end round-trips through the exported functions, exercising the
 //!     same ownership/free-pairing rules the Unity marshaling code relies on.
@@ -66,6 +66,16 @@ const CONFIG_JSON: &str = r#"{
         "reconnect_delay_ms": 1000,
         "max_reconnect_attempts": 3,
         "resume_lifetime_secs": 300
+    },
+    "transport": {
+        "request_timeout_ms": 1500,
+        "connect_timeout_ms": 1500,
+        "max_retry_attempts": 0
+    },
+    "auth": {
+        "base_url_override": "http://127.0.0.1:1/api/v1",
+        "device_id": "abi-test-device",
+        "clock_skew_grace_ms": 30000
     }
 }"#;
 
@@ -134,13 +144,13 @@ fn struct_layouts_match_unity_contract() {
 }
 
 #[test]
-fn abi_version_equals_1_0_0() {
+fn abi_version_equals_1_2_0() {
     let version = unsafe { musterbox_abi_version() };
     assert_eq!(
         version,
         (ABI_VERSION_MAJOR << 16) | (ABI_VERSION_MINOR << 8) | ABI_VERSION_PATCH
     );
-    assert_eq!(version, 0x0001_0000);
+    assert_eq!(version, 0x0001_0200);
 }
 
 #[test]
@@ -216,26 +226,20 @@ fn full_lifecycle_round_trip_via_exports() {
     let status = unsafe { musterbox_start(handle) };
     assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_OK);
 
-    let gid = CString::new("abi-test-game").unwrap_or_default();
+    let auth = CString::new(r#"{"identifier":"player@example.com","password":"hunter2"}"#)
+        .unwrap_or_default();
     let mut out_id = MusterBoxString {
         data: ptr::null(),
         length: 0,
     };
     let status = unsafe {
-        musterbox_authenticate(
-            handle,
-            gid.as_ptr(),
-            gid.as_bytes().len(),
-            ptr::null(),
-            0,
-            &mut out_id,
-        )
+        musterbox_authenticate(handle, auth.as_ptr(), auth.as_bytes().len(), &mut out_id)
     };
-    assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_OK);
-    assert!(!out_id.data.is_null());
-    let sid = unsafe { CStr::from_ptr(out_id.data) };
-    assert!(!sid.to_str().unwrap_or_default().is_empty());
-    unsafe { musterbox_string_free(out_id) };
+    // The auth base URL is an unreachable loopback port; the real login must
+    // fail cleanly as a session error instead of fabricating a session.
+    assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_ERROR);
+    assert!(out_id.data.is_null());
+    free_status(status);
 
     let et = CString::new("abi.test.event").unwrap_or_default();
     let payload = b"{\"action\":\"verify\"}";

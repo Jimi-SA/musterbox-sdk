@@ -28,18 +28,20 @@ document with a locked schema (`matrix_version: "1.0"`):
 | `sdk_version` | SDK version under certification |
 | `protocol_version` | `"1.0"` |
 | `config_schema_version` | `1` |
-| `ffi_abi_version` | `"1.0.0"` (derived from ABI constants) |
+| `ffi_abi_version` | `"1.1.0"` (derived from ABI constants) |
 | `engines.unity` | package `com.musterbox.sdk`, certified `2020.3`–`2023.1`, minimum `2020.3` |
 | `engines.godot` | addon `musterbox`, certified `4.2`/`4.3`, minimum `4.2` |
+| `engines.js` | package `@musterbox/sdk-js`, import-map/ES2020 floor, minimum `ES2020` |
+| `engines.cocos` | package `@musterbox/sdk-js`, certified `3.8`, minimum `3.8` |
 | `platforms` | windows, macos, linux, android, ios with architecture lists |
 | `backend` | minimum `1.0.0`, protocols `["1.0"]` |
 | `certification` | totals and the verdict of the run that produced the matrix |
-| `known_limitations` | fixed set of three non-blocking limitations |
+| `known_limitations` | fixed set of non-blocking limitations (web execution is Chromium-only) |
 
 Two generation paths:
 
 1. **Certified matrix** — `musterbox certify --matrix` runs the suite and
-   embeds the *actual* totals (`52 passed` for a green run). This is the
+   embeds the *actual* totals (`54 passed` for a green run). This is the
    authoritative artifact written to `compatibility-matrix.json`.
 2. **Declared matrix** — `generate_declared_matrix` (used by
    `scripts/generate-compatibility-matrix.sh` and the

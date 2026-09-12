@@ -49,6 +49,16 @@ namespace MusterBox.Utilities
             public RawPipeline Pipeline;
         }
 
+        // Browser-shape event from the certified web runtime (crates/
+        // musterbox-wasm/src/runtime.rs event_to_json):
+        // {"deliveryClass": "...", "emittedAtMs": 123, "event": ...}
+        [Serializable]
+        private class RawWebEvent
+        {
+            public string deliveryClass;
+            public long emittedAtMs;
+        }
+
         public static SdkEvent Parse(string json)
         {
             if (string.IsNullOrEmpty(json)) return null;
@@ -61,7 +71,7 @@ namespace MusterBox.Utilities
                 return new SdkEvent
                 {
                     type = "Lifecycle",
-                    timestamp = raw.Lifecycle.timestamp_ms.ToString(),
+                    timestamp_ms = raw.Lifecycle.timestamp_ms,
                     payload = JsonUtility.ToJson(raw.Lifecycle),
                 };
             }
@@ -71,7 +81,7 @@ namespace MusterBox.Utilities
                 return new SdkEvent
                 {
                     type = "Session",
-                    timestamp = raw.Session.timestamp_ms.ToString(),
+                    timestamp_ms = raw.Session.timestamp_ms,
                     payload = JsonUtility.ToJson(raw.Session),
                 };
             }
@@ -81,13 +91,21 @@ namespace MusterBox.Utilities
                 return new SdkEvent
                 {
                     type = "Pipeline",
-                    timestamp = raw.Pipeline.timestamp_ms.ToString(),
+                    timestamp_ms = raw.Pipeline.timestamp_ms,
                     payload = JsonUtility.ToJson(raw.Pipeline),
                 };
             }
 
+            // Browser-shaped event: carry the numeric emittedAtMs through and
+            // keep the raw JSON in payload so no data is lost.
+            RawWebEvent web = JsonUtility.FromJson<RawWebEvent>(json);
+            if (web != null && web.emittedAtMs > 0)
+            {
+                return new SdkEvent { type = "Protocol", timestamp_ms = web.emittedAtMs, payload = json };
+            }
+
             // Unknown or protocol-shaped payload: keep the raw JSON so no data is lost.
-            return new SdkEvent { type = "Protocol", timestamp = null, payload = json };
+            return new SdkEvent { type = "Protocol", timestamp_ms = 0, payload = json };
         }
     }
 }

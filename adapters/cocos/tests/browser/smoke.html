@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MusterBox Cocos — browser integration smoke</title>
+<style>
+body { background: #111; color: #0f0; font: 12px/1.4 ui-monospace, Menlo, monospace; }
+#log { white-space: pre; padding: 8px; margin: 0; }
+</style>
+<!-- The same import map the MusterBox build template installs (ADR-090 seam). -->
+<script type="importmap">
+{
+  "imports": {
+    "@musterbox/sdk-js": "/packages/sdk-js/src/index.js",
+    "@musterbox/sdk-wasm": "/packages/sdk-wasm/lib/musterbox_wasm.js"
+  }
+}
+</script>
+</head>
+<body>
+<pre id="log">booting…</pre>
+<script type="module">
+import { createMusterBox } from '@musterbox/sdk-js';
+
+const logEl = document.getElementById('log');
+const log = (line) => { logEl.textContent += line + '\n'; };
+
+// Install the window.MusterBoxWeb facade exactly as the build template does.
+let box = null;
+window.MusterBoxWeb = {
+  create(configJson) {
+    return createMusterBox(JSON.parse(configJson)).then((b) => {
+      box = b;
+      return b.getStatus();
+    });
+  },
+  start() { return box ? box.start() : { error: 'not initialized' }; },
+  submitEvent(kind, payload) { return box ? box.submitEvent(kind, payload) : { error: 'not initialized' }; },
+  tick() { return box ? box.tick() : { error: 'not initialized' }; },
+  pollEvents(max) { return box ? box.pollEvents(max) : []; },
+  getStatus() { return box ? box.getStatus() : { state: 'uninitialized' }; },
+  getDiagnostics() { return box ? box.getDiagnostics() : {}; },
+  authenticate(identifier, password) {
+    return box ? box.authenticate(identifier, password) : Promise.reject(new Error('not initialized'));
+  },
+  refresh() { return box ? box.refresh() : Promise.reject(new Error('not initialized')); },
+  logout() { return box ? box.logout() : Promise.reject(new Error('not initialized')); },
+  flush() { return box ? box.flush() : Promise.resolve(); },
+  shutdown() { if (box) { box.shutdown(); box = null; } },
+};
+
+// The adapter's compiled dist/, imported as plain ES modules in the browser.
+const { LifecycleManager } = await import('/adapter/lifecycle.js');
+const { EventDispatcher, getSdkEventTag } = await import('/adapter/events.js');
+const { SDK_VERSION } = await import('/adapter/version.js');
+const { isMusterBoxError } = await import('/adapter/errors.js');
+
+const failures = [];
+const ok = (cond, msg) => {
+  log((cond ? 'PASS ' : 'FAIL ') + msg);
+  if (!cond) failures.push(msg);
+};
+
+const manager = new LifecycleManager();
+const dispatcher = new EventDispatcher();
+const seenTags = [];
+dispatcher.on('*', (e) => seenTags.push(getSdkEventTag(e)));
+
+try {
+  const status = await manager.initialize({ gameId: 'browser-smoke', environment: 'sandbox' });
+  ok(manager.isReady === true, 'initialize -> isReady');
+  ok(status.initialized === true, 'initialize -> initialized status');
+
+  const started = manager.start();
+  ok(started.state === 'running', 'start -> running (got ' + started.state + ')');
+  ok(manager.isStarted === true, 'isStarted');
+
+  const accepted = manager.submitEvent('browser_smoke', { marker: 42 });
+  ok(accepted.accepted === true, 'submitEvent accepted');
+
+  // Poll the runtime outbox and forward through the adapter dispatcher using
+  // the same per-frame drain path the component's update() uses.
+  const drained = dispatcher.drain((maximum) => manager.pollEvents(maximum), 20);
+  ok(drained > 0, 'drain forwarded ' + drained + ' event(s)');
+  ok(seenTags.length > 0, 'dispatcher forwarded tags: ' + seenTags.join(','));
+
+  const session = manager.getSessionStatus();
+  ok(typeof session.authenticated === 'boolean', 'getSessionStatus -> boolean auth');
+  ok(session.state === 'running', 'getSessionStatus -> state running');
+
+  const diag = manager.getDiagnostics();
+  ok(diag && typeof diag === 'object', 'getDiagnostics -> object');
+
+  ok(SDK_VERSION === '1.0.0', 'SDK_VERSION === 1.0.0');
+  ok(typeof isMusterBoxError === 'function', 'isMusterBoxError exported');
+
+  // Authentication over the network is not guaranteed offline; just verify
+  // the typed rejection path surfaces as a MusterBoxError.
+  try {
+    await manager.authenticate('smoke@example.com', 'pw');
+    ok(true, 'authenticate resolved (network available)');
+  } catch (error) {
+    ok(isMusterBoxError(error), 'authenticate rejection is a MusterBoxError (' + error.code + ')');
+  }
+
+  await manager.logout().catch(() => {});
+  manager.shutdown();
+  ok(!manager.isReady, 'shutdown released the manager');
+} catch (error) {
+  ok(false, 'uncaught: ' + (error && error.message ? error.message : String(error)));
+}
+
+window.__RESULT = failures.length === 0 ? 'PASS' : 'FAIL';
+log('RESULT=' + window.__RESULT);
+</script>
+</body>
+</html>

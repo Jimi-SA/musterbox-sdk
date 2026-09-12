@@ -77,9 +77,123 @@ pub fn generate_schema() -> serde_json::Value {
                     }
                 }
             },
+            "session": {
+                "type": "object",
+                "description": "Session security configuration.",
+                "properties": {
+                    "token_refresh_threshold_percent": {
+                        "type": "integer",
+                        "description": "Percentage of token lifetime before refresh is triggered.",
+                        "minimum": 1,
+                        "maximum": 99,
+                        "default": 80
+                    },
+                    "credential_store_type": {
+                        "type": "string",
+                        "description": "Type of credential store.",
+                        "enum": ["in_memory"],
+                        "default": "in_memory"
+                    }
+                }
+            },
+            "auth": {
+                "type": "object",
+                "description": "Authentication configuration.",
+                "properties": {
+                    "base_url_override": {
+                        "type": "string",
+                        "description": "Override the backend authentication API base URL.",
+                        "pattern": "^(https?://).+",
+                        "format": "uri"
+                    },
+                    "device_id": {
+                        "type": "string",
+                        "description": "Default device identifier sent with login/refresh/logout requests."
+                    },
+                    "device_name": {
+                        "type": "string",
+                        "description": "Default human-readable device name."
+                    },
+                    "device_os": {
+                        "type": "string",
+                        "description": "Default device OS description."
+                    },
+                    "location": {
+                        "type": "string",
+                        "description": "Default location sent with login requests."
+                    },
+                    "one_click": {
+                        "type": "boolean",
+                        "description": "Request a persistent (offline) refresh token.",
+                        "default": false
+                    },
+                    "clock_skew_grace_ms": {
+                        "type": "integer",
+                        "description": "Clock-skew grace applied to JWT exp claims (ms).",
+                        "minimum": 0,
+                        "default": 30000
+                    }
+                }
+            },
+            "websocket": {
+                "type": "object",
+                "description": "WebSocket connection configuration.",
+                "properties": {
+                    "url_override": {
+                        "type": "string",
+                        "description": "Override the default WebSocket endpoint."
+                    },
+                    "wallet_url_override": {
+                        "type": "string",
+                        "description": "Override the default wallet WebSocket endpoint."
+                    },
+                    "connect_timeout_ms": {
+                        "type": "integer",
+                        "description": "WebSocket connection timeout (ms).",
+                        "minimum": 1,
+                        "default": 5000
+                    },
+                    "heartbeat_interval_ms": {
+                        "type": "integer",
+                        "description": "Heartbeat interval (ms).",
+                        "minimum": 1,
+                        "default": 30000
+                    },
+                    "heartbeat_timeout_ms": {
+                        "type": "integer",
+                        "description": "Heartbeat timeout (ms).",
+                        "minimum": 1,
+                        "default": 10000
+                    },
+                    "max_missed_heartbeats": {
+                        "type": "integer",
+                        "description": "Reconnect after this many missed heartbeats.",
+                        "minimum": 1,
+                        "default": 3
+                    },
+                    "reconnect_delay_ms": {
+                        "type": "integer",
+                        "description": "Delay between reconnects (ms).",
+                        "minimum": 0,
+                        "default": 1000
+                    },
+                    "max_reconnect_attempts": {
+                        "type": "integer",
+                        "description": "Maximum reconnect attempts.",
+                        "minimum": 0,
+                        "default": 3
+                    },
+                    "resume_lifetime_secs": {
+                        "type": "integer",
+                        "description": "Session resume lifetime (s).",
+                        "minimum": 0,
+                        "default": 300
+                    }
+                }
+            },
             "transport": {
                 "type": "object",
-                "description": "Transport policy configuration (no networking implemented yet).",
+                "description": "Transport policy configuration for control-plane HTTP requests.",
                 "properties": {
                     "request_timeout_ms": {
                         "type": "integer",

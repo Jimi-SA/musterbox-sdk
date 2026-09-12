@@ -47,10 +47,10 @@ public class AbiContractTests
     }
 
     [Test]
-    public void AbiVersionConstant_Is1_0_0()
+    public void AbiVersionConstant_Is1_2_0()
     {
-        Assert.AreEqual(0x00010000u, MusterBoxAbi.Version);
-        Assert.AreEqual(0x00010000u, MusterBoxAbi.Encode(1, 0, 0));
+        Assert.AreEqual(0x00010200u, MusterBoxAbi.Version);
+        Assert.AreEqual(0x00010200u, MusterBoxAbi.Encode(1, 2, 0));
     }
 
     [Test]
@@ -60,7 +60,7 @@ public class AbiContractTests
             "{\"Lifecycle\":{\"state\":\"event\",\"message\":\"hello\",\"timestamp_ms\":123}}");
         Assert.NotNull(e);
         Assert.AreEqual("Lifecycle", e.type);
-        Assert.AreEqual("123", e.timestamp);
+        Assert.AreEqual(123L, e.timestamp_ms);
         StringAssert.Contains("hello", e.payload);
     }
 
@@ -71,7 +71,7 @@ public class AbiContractTests
             "{\"Session\":{\"kind\":\"started\",\"message\":\"ok\",\"timestamp_ms\":456}}");
         Assert.NotNull(e);
         Assert.AreEqual("Session", e.type);
-        Assert.AreEqual("456", e.timestamp);
+        Assert.AreEqual(456L, e.timestamp_ms);
         StringAssert.Contains("started", e.payload);
     }
 
@@ -82,7 +82,7 @@ public class AbiContractTests
             "{\"Pipeline\":{\"kind\":\"flush\",\"events_processed\":5,\"errors\":[],\"timestamp_ms\":789}}");
         Assert.NotNull(e);
         Assert.AreEqual("Pipeline", e.type);
-        Assert.AreEqual("789", e.timestamp);
+        Assert.AreEqual(789L, e.timestamp_ms);
         StringAssert.Contains("\"events_processed\":5", e.payload);
     }
 

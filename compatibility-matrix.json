@@ -1,11 +1,34 @@
 {
   "matrix_version": "1.0",
-  "generated_at": "2026-07-31T13:37:31.491040+00:00",
-  "sdk_version": "0.1.0",
+  "generated_at": "2026-08-05T16:36:38.684166+00:00",
+  "sdk_version": "1.0.0",
   "protocol_version": "1.0",
   "config_schema_version": 1,
-  "ffi_abi_version": "1.0.0",
+  "ffi_abi_version": "1.2.0",
   "engines": {
+    "bevy": {
+      "versions": [
+        "0.19"
+      ],
+      "minimum": "0.19",
+      "package": "musterbox-bevy"
+    },
+    "cocos": {
+      "versions": [
+        "3.8"
+      ],
+      "minimum": "3.8",
+      "package": "@musterbox/cocos"
+    },
+    "defold": {
+      "versions": [
+        "1.6.5",
+        "1.7.x",
+        "1.8.x"
+      ],
+      "minimum": "1.6.5",
+      "package": "musterbox-defold-1.0.0"
+    },
     "godot": {
       "versions": [
         "4.2",
@@ -13,6 +36,15 @@
       ],
       "minimum": "4.2",
       "addon": "musterbox"
+    },
+    "js": {
+      "versions": [
+        "Chromium 89+",
+        "Firefox 108+",
+        "Safari 16.4+"
+      ],
+      "minimum": "ES2020",
+      "package": "@musterbox/sdk-js"
     },
     "unity": {
       "versions": [
@@ -23,6 +55,14 @@
       ],
       "minimum": "2020.3",
       "package": "com.musterbox.sdk"
+    },
+    "unreal": {
+      "versions": [
+        "5.3",
+        "5.4"
+      ],
+      "minimum": "5.3",
+      "package": "MusterBox"
     }
   },
   "platforms": {
@@ -65,8 +105,8 @@
     ]
   },
   "certification": {
-    "total": 52,
-    "passed": 52,
+    "total": 54,
+    "passed": 54,
     "failed": 0,
     "errors": 0,
     "skipped": 0,
@@ -75,6 +115,9 @@
   "known_limitations": [
     "WebSocket connectivity requires a network connection and is not exercised by the offline certification suite",
     "Unity and Godot adapter packages are verified by contract; interactive engine runs require on-device validation",
+    "Web adapters (browser JS/TS/React/Vue, Godot HTML5, Cocos Creator web) are smoke-tested in Chromium via Playwright headless shell; Firefox/Safari import-map behavior is untested",
+    "Unreal adapter (24A) is verified by structural/boundary gates and contract; full UBT compilation and interactive runs require an Unreal Engine install",
+    "Defold adapter (27A/27D) is verified by structural/boundary gates, the Lua harness, and contract; full compilation requires the Defold build server (ADR-094/095)",
     "Backend-side behaviors are validated against the protocol contract rather than a live server"
   ]
 }

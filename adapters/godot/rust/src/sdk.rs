@@ -1,10 +1,9 @@
-use std::collections::HashMap;
 use std::sync::Mutex;
 
 use gdext::prelude::*;
 
 use musterbox_sdk::{
-    MusterBoxSdk, PlayerContext, SdkError, SdkEvent, SdkLifecycleState, ShutdownMode, TickBudget,
+    MusterBoxSdk, SdkError, SdkEvent, SdkLifecycleState, ShutdownMode, TickBudget,
     WalletStreamState,
 };
 
@@ -22,9 +21,9 @@ fn err_code_and_msg(error: &SdkError) -> (i32, GString) {
         SdkError::EventTooLarge { .. } => 9,
         SdkError::InvalidEventPayload { .. } => 10,
         SdkError::ManualTickRequired { .. } => 11,
-        SdkError::Internal { .. } => 13,
-        SdkError::SessionError { .. } => 50,
-        SdkError::ProtocolError { .. } => 60,
+        SdkError::SessionError { .. } => 20,
+        SdkError::ProtocolError { .. } => 30,
+        SdkError::Internal { .. } => 99,
     };
     (code, GString::from(&error.to_string()))
 }
@@ -42,7 +41,7 @@ fn sdk_event_to_dict(event: &SdkEvent) -> VarDictionary {
             for &b in &payload_bytes {
                 pba.push(b);
             }
-            dict.set("type", &GString::from("lifecycle"));
+            dict.set("type", &GString::from("Lifecycle"));
             dict.set("payload", &pba);
             dict.set("timestamp_ms", ev.timestamp_ms as i64);
         }
@@ -56,7 +55,7 @@ fn sdk_event_to_dict(event: &SdkEvent) -> VarDictionary {
             for &b in &payload_bytes {
                 pba.push(b);
             }
-            dict.set("type", &GString::from("session"));
+            dict.set("type", &GString::from("Session"));
             dict.set("payload", &pba);
             dict.set("timestamp_ms", ev.timestamp_ms as i64);
         }
@@ -71,7 +70,7 @@ fn sdk_event_to_dict(event: &SdkEvent) -> VarDictionary {
             for &b in &payload_bytes {
                 pba.push(b);
             }
-            dict.set("type", &GString::from("pipeline"));
+            dict.set("type", &GString::from("Pipeline"));
             dict.set("payload", &pba);
             dict.set("timestamp_ms", ev.timestamp_ms as i64);
         }
@@ -81,7 +80,7 @@ fn sdk_event_to_dict(event: &SdkEvent) -> VarDictionary {
             for &b in &payload_bytes {
                 pba.push(b);
             }
-            dict.set("type", &GString::from("protocol"));
+            dict.set("type", &GString::from("Protocol"));
             dict.set("payload", &pba);
             dict.set("timestamp_ms", 0i64);
         }
@@ -272,45 +271,17 @@ impl MusterBoxNode {
     }
 
     #[func]
-    pub fn authenticate(&mut self, game_id: GString, player_context: VarDictionary) -> i32 {
+    pub fn authenticate(&mut self, identifier: GString, password: GString) -> i32 {
         let outcome: Result<(), (i32, GString)> = {
             let guard = self.sdk.lock().unwrap();
 
-            let player_id = player_context
-                .get("player_id")
-                .and_then(|v| v.try_to::<GString>().ok())
-                .map(|s| s.to_string());
-
-            let display_name = player_context
-                .get("display_name")
-                .and_then(|v| v.try_to::<GString>().ok())
-                .map(|s| s.to_string());
-
-            let mut metadata = HashMap::new();
-            if let Some(meta_dict) = player_context
-                .get("metadata")
-                .and_then(|v| v.try_to::<VarDictionary>().ok())
-            {
-                for (key_var, value_var) in meta_dict.iter_shared() {
-                    if let Ok(k) = key_var.try_to::<GString>() {
-                        if let Ok(v) = value_var.try_to::<GString>() {
-                            metadata.insert(k.to_string(), v.to_string());
-                        }
+            match guard.as_ref() {
+                Some(sdk) => {
+                    match sdk.authenticate(&identifier.to_string(), &password.to_string()) {
+                        Ok(_) => Ok(()),
+                        Err(e) => Err(err_code_and_msg(&e)),
                     }
                 }
-            }
-
-            let context = PlayerContext {
-                player_id,
-                display_name,
-                metadata,
-            };
-
-            match guard.as_ref() {
-                Some(sdk) => match sdk.authenticate(&game_id.to_string(), context) {
-                    Ok(()) => Ok(()),
-                    Err(e) => Err(err_code_and_msg(&e)),
-                },
                 None => Err((1, GString::from("SDK not initialized"))),
             }
         };
@@ -351,11 +322,33 @@ impl MusterBoxNode {
     }
 
     #[func]
+    pub fn refresh_session(&mut self) -> i32 {
+        let outcome: Result<bool, (i32, GString)> = {
+            let guard = self.sdk.lock().unwrap();
+
+            match guard.as_ref() {
+                Some(sdk) => sdk.refresh_session().map_err(|e| err_code_and_msg(&e)),
+                None => Err((1, GString::from("SDK not initialized"))),
+            }
+        };
+
+        match outcome {
+            Ok(refreshed) => {
+                self.signals().session_changed().emit(refreshed);
+                0
+            }
+            Err((code, msg)) => {
+                self.signals().sdk_error().emit(code, &msg.clone());
+                code
+            }
+        }
+    }
+
+    #[func]
     pub fn get_status(&self) -> VarDictionary {
         let mut dict = VarDictionary::new();
 
         let guard = self.sdk.lock().unwrap();
-
         match guard.as_ref() {
             Some(sdk) => {
                 let status = sdk.status();
@@ -529,13 +522,13 @@ impl MusterBoxNode {
 
     #[func]
     pub fn check_environment_integrity(&self) -> VarDictionary {
-        let result = musterbox_ffi::security::check_environment_integrity();
+        let result = musterbox_sdk::security::check_environment_integrity();
         let mut dict = VarDictionary::new();
         dict.set("ok", result.safe);
         dict.set("level", &GString::from(result.level));
         dict.set(
             "platform",
-            &GString::from(musterbox_ffi::security::platform()),
+            &GString::from(musterbox_sdk::security::platform()),
         );
         let mut risks = Array::<Variant>::new();
         for risk in &result.risks {

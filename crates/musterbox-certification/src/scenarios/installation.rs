@@ -110,10 +110,10 @@ pub(crate) fn version_alignment() -> crate::runner::CertificationResult {
                 musterbox_sdk::ABI_VERSION_MINOR,
                 musterbox_sdk::ABI_VERSION_PATCH
             );
-            if abi != "1.0.0" {
-                return Err(format!("ffi ABI version is '{abi}', expected 1.0.0"));
+            if abi != "1.2.0" {
+                return Err(format!("ffi ABI version is '{abi}', expected 1.2.0"));
             }
-            Ok(format!("sdk {sdk_version} protocol 1.0 schema 1 abi 1.0.0"))
+            Ok(format!("sdk {sdk_version} protocol 1.0 schema 1 abi 1.2.0"))
         },
     )
 }

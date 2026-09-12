@@ -28,14 +28,14 @@ use std::ptr;
 use std::sync::OnceLock;
 
 use musterbox_sdk::{
-    MusterBoxConfig, MusterBoxSdk, PlayerContext, SDK_VERSION, ShutdownMode, TickBudget,
-    UnvalidatedConfig, ValidationMode,
+    MusterBoxConfig, MusterBoxSdk, SDK_VERSION, ShutdownMode, TickBudget, UnvalidatedConfig,
+    ValidationMode,
 };
 
 pub mod security;
 
 pub const ABI_VERSION_MAJOR: u32 = 1;
-pub const ABI_VERSION_MINOR: u32 = 0;
+pub const ABI_VERSION_MINOR: u32 = 2;
 pub const ABI_VERSION_PATCH: u32 = 0;
 
 #[repr(C)]
@@ -338,10 +338,8 @@ pub unsafe extern "C" fn musterbox_destroy(handle: *mut MusterBoxSdkHandle) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn musterbox_authenticate(
     handle: *mut MusterBoxSdkHandle,
-    game_id: *const c_char,
-    game_id_len: usize,
-    _player_context_json: *const c_char,
-    _player_context_len: usize,
+    auth_json: *const c_char,
+    auth_json_len: usize,
     out_session_id: *mut MusterBoxString,
 ) -> MusterBoxFfiStatus {
     catch_panic(AssertUnwindSafe(|| {
@@ -349,13 +347,26 @@ pub unsafe extern "C" fn musterbox_authenticate(
             Ok(s) => s,
             Err(e) => return e,
         };
-        let gid = match c_str_to_str(game_id, game_id_len) {
+        let json_str = match c_str_to_str(auth_json, auth_json_len) {
             Ok(s) => s,
             Err(e) => return e,
         };
-        let ctx = PlayerContext::new();
-        match sdk.authenticate(gid, ctx) {
-            Ok(()) => {
+        let json: serde_json::Value = match serde_json::from_str(json_str) {
+            Ok(v) => v,
+            Err(e) => return invalid_arg_status(&format!("invalid auth JSON: {e}")),
+        };
+        let identifier = match json.get("identifier").and_then(serde_json::Value::as_str) {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => {
+                return invalid_arg_status("auth JSON requires non-empty 'identifier'");
+            }
+        };
+        let password = match json.get("password").and_then(serde_json::Value::as_str) {
+            Some(s) => s.to_string(),
+            _ => return invalid_arg_status("auth JSON requires 'password'"),
+        };
+        match sdk.authenticate(&identifier, &password) {
+            Ok(_) => {
                 if !out_session_id.is_null() {
                     // The session identifier is SDK-owned state; the FFI
                     // layer only relays it across the ABI boundary.
@@ -385,6 +396,322 @@ pub unsafe extern "C" fn musterbox_logout(handle: *mut MusterBoxSdkHandle) -> Mu
         };
         match sdk.logout() {
             Ok(()) => ok_status(),
+            Err(e) => sdk_error_to_ffi(e),
+        }
+    }))
+}
+
+// ── Session refresh + status (ABI 1.2.0) ─────────────────────────────
+//
+// Thin relays of SDK-owned operations (ADR-082/089): the SDK performs the
+// refresh and owns every value; the FFI only marshals JSON across the ABI.
+
+/// Refresh the stored session when it is near expiry. The SDK skips the
+/// network when the access token is still fresh. Writes a JSON buffer:
+///   { "refreshed": bool }
+/// `false` with a `session-expired` event means the caller must re-authenticate.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn musterbox_refresh_session(
+    handle: *mut MusterBoxSdkHandle,
+    out_json: *mut MusterBoxBuffer,
+) -> MusterBoxFfiStatus {
+    catch_panic(AssertUnwindSafe(|| {
+        let sdk = match sdk_ref(handle) {
+            Ok(s) => s,
+            Err(e) => return e,
+        };
+        match sdk.refresh_session() {
+            Ok(refreshed) => {
+                let json = serde_json::json!({ "refreshed": refreshed });
+                let buffer = leak_json_buffer(
+                    serde_json::to_string(&json)
+                        .unwrap_or_default()
+                        .into_bytes(),
+                );
+                unsafe {
+                    if !out_json.is_null() {
+                        *out_json = buffer;
+                    }
+                }
+                ok_status()
+            }
+            Err(e) => sdk_error_to_ffi(e),
+        }
+    }))
+}
+
+/// Current SDK session status as JSON (no tokens cross the ABI; ADR-082):
+///   { "authenticated": bool, "has_valid_token": bool,
+///     "game_id": string, "session_id": string }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn musterbox_get_session_status(
+    handle: *mut MusterBoxSdkHandle,
+    out_json: *mut MusterBoxBuffer,
+) -> MusterBoxFfiStatus {
+    catch_panic(AssertUnwindSafe(|| {
+        let sdk = match sdk_ref(handle) {
+            Ok(s) => s,
+            Err(e) => return e,
+        };
+        let status = sdk.session_status();
+        let buffer = leak_json_buffer(
+            serde_json::to_string(&status)
+                .unwrap_or_default()
+                .into_bytes(),
+        );
+        unsafe {
+            if !out_json.is_null() {
+                *out_json = buffer;
+            }
+        }
+        ok_status()
+    }))
+}
+
+// ── Purchases (ABI 1.2.0) ─────────────────────────────────────────────
+//
+// Relays for `PurchaseClient` (ADR-080/083): mint (pre-flight + PIN session),
+// verify (single-shot PIN), and report (best-effort audit). The SDK owns the
+// environment pre-flight, the endpoint contract, and the token; the FFI only
+// marshals the request in and the outcome out.
+
+/// Secure-purchase pre-flight: environment integrity check, then mint a one-time
+/// PIN session. request_json = { "item_id", "amount", "purchase_id",
+///                               "platform"?, "details"? }.
+/// On success writes a JSON buffer:
+///   Ready:  { "ready": true,  "session": { "session_id", "session_token",
+///             "expires_in_ms", "env_level" } }
+///   Blocked:{ "ready": false, "blocked": true, "level", "risks": [...] }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn musterbox_purchase_request(
+    handle: *mut MusterBoxSdkHandle,
+    request_json: *const c_char,
+    request_len: usize,
+    out_json: *mut MusterBoxBuffer,
+) -> MusterBoxFfiStatus {
+    catch_panic(AssertUnwindSafe(|| {
+        let sdk = match sdk_ref(handle) {
+            Ok(s) => s,
+            Err(e) => return e,
+        };
+        let json_str = match c_str_to_str(request_json, request_len) {
+            Ok(s) => s,
+            Err(e) => return e,
+        };
+        let json: serde_json::Value = match serde_json::from_str(json_str) {
+            Ok(v) => v,
+            Err(e) => return invalid_arg_status(&format!("invalid purchase request JSON: {e}")),
+        };
+        let item_id = match json.get("item_id").and_then(serde_json::Value::as_str) {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => return invalid_arg_status("purchase request requires non-empty 'item_id'"),
+        };
+        let amount = match json.get("amount").and_then(serde_json::Value::as_f64) {
+            Some(a) => a,
+            _ => return invalid_arg_status("purchase request requires numeric 'amount'"),
+        };
+        let purchase_id = match json.get("purchase_id").and_then(serde_json::Value::as_str) {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => return invalid_arg_status("purchase request requires non-empty 'purchase_id'"),
+        };
+        let mut request = musterbox_sdk::MintRequest::new(item_id, amount, purchase_id);
+        if let Some(platform) = json.get("platform").and_then(serde_json::Value::as_str) {
+            request.platform = platform.to_string();
+        }
+        if let Some(details) = json.get("details") {
+            request.details = details.clone();
+        }
+
+        match sdk.purchase_client().mint_pin_session(&request) {
+            Ok(preflight) => {
+                let out = match preflight {
+                    musterbox_sdk::PurchasePreflight::Ready { session } => {
+                        serde_json::json!({
+                            "ready": true,
+                            "session": {
+                                "session_id": session.session_id,
+                                "session_token": session.session_token,
+                                "expires_in_ms": session.expires_in_ms,
+                                "env_level": session.env_level,
+                            },
+                        })
+                    }
+                    musterbox_sdk::PurchasePreflight::Blocked { level, risks } => {
+                        serde_json::json!({
+                            "ready": false,
+                            "blocked": true,
+                            "level": level,
+                            "risks": risks,
+                        })
+                    }
+                };
+                let buffer =
+                    leak_json_buffer(serde_json::to_string(&out).unwrap_or_default().into_bytes());
+                unsafe {
+                    if !out_json.is_null() {
+                        *out_json = buffer;
+                    }
+                }
+                ok_status()
+            }
+            Err(e) => sdk_error_to_ffi(e),
+        }
+    }))
+}
+
+/// Single-shot server-side PIN verification against a minted one-time session.
+/// verify_json = { "session_id", "session_token", "pin", "amount",
+///                 "destination_address", "idempotency_key" }.
+/// On success writes a JSON buffer:
+///   Valid:    { "valid": true,  "payload": {...} }
+///   WrongPin: { "valid": false, "wrong_pin": true, "locked": bool, "attempts": int }
+///   Failed:   { "valid": false, "failed": true, "code", "message" }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn musterbox_purchase_verify(
+    handle: *mut MusterBoxSdkHandle,
+    verify_json: *const c_char,
+    verify_len: usize,
+    out_json: *mut MusterBoxBuffer,
+) -> MusterBoxFfiStatus {
+    catch_panic(AssertUnwindSafe(|| {
+        let sdk = match sdk_ref(handle) {
+            Ok(s) => s,
+            Err(e) => return e,
+        };
+        let json_str = match c_str_to_str(verify_json, verify_len) {
+            Ok(s) => s,
+            Err(e) => return e,
+        };
+        let json: serde_json::Value = match serde_json::from_str(json_str) {
+            Ok(v) => v,
+            Err(e) => return invalid_arg_status(&format!("invalid verify JSON: {e}")),
+        };
+        let session_id = match json.get("session_id").and_then(serde_json::Value::as_str) {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => return invalid_arg_status("verify requires non-empty 'session_id'"),
+        };
+        let session_token = match json
+            .get("session_token")
+            .and_then(serde_json::Value::as_str)
+        {
+            Some(s) => s.to_string(),
+            _ => return invalid_arg_status("verify requires 'session_token'"),
+        };
+        let pin = match json.get("pin").and_then(serde_json::Value::as_str) {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => return invalid_arg_status("verify requires non-empty 'pin'"),
+        };
+        let amount = match json.get("amount").and_then(serde_json::Value::as_f64) {
+            Some(a) => a,
+            _ => return invalid_arg_status("verify requires numeric 'amount'"),
+        };
+        let destination_address = match json
+            .get("destination_address")
+            .and_then(serde_json::Value::as_str)
+        {
+            Some(s) => s.to_string(),
+            _ => return invalid_arg_status("verify requires 'destination_address'"),
+        };
+        let idempotency_key = match json
+            .get("idempotency_key")
+            .and_then(serde_json::Value::as_str)
+        {
+            Some(s) => s.to_string(),
+            _ => return invalid_arg_status("verify requires 'idempotency_key'"),
+        };
+
+        let request =
+            musterbox_sdk::VerifyRequest::new(amount, destination_address, idempotency_key);
+        match sdk
+            .purchase_client()
+            .verify_pin(&session_id, &session_token, &pin, &request)
+        {
+            Ok(outcome) => {
+                let out = match outcome {
+                    musterbox_sdk::PinVerifyOutcome::Valid { payload } => {
+                        serde_json::json!({ "valid": true, "payload": payload })
+                    }
+                    musterbox_sdk::PinVerifyOutcome::WrongPin { locked, attempts } => {
+                        serde_json::json!({
+                            "valid": false,
+                            "wrong_pin": true,
+                            "locked": locked,
+                            "attempts": attempts,
+                        })
+                    }
+                    musterbox_sdk::PinVerifyOutcome::Failed { code, message } => {
+                        serde_json::json!({
+                            "valid": false,
+                            "failed": true,
+                            "code": code,
+                            "message": message,
+                        })
+                    }
+                };
+                let buffer =
+                    leak_json_buffer(serde_json::to_string(&out).unwrap_or_default().into_bytes());
+                unsafe {
+                    if !out_json.is_null() {
+                        *out_json = buffer;
+                    }
+                }
+                ok_status()
+            }
+            Err(e) => sdk_error_to_ffi(e),
+        }
+    }))
+}
+
+/// Best-effort security-event audit report.
+/// report_json = { "event_type", "details": {...} }.
+/// Writes { "reported": true } on success.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn musterbox_purchase_report(
+    handle: *mut MusterBoxSdkHandle,
+    report_json: *const c_char,
+    report_len: usize,
+    out_json: *mut MusterBoxBuffer,
+) -> MusterBoxFfiStatus {
+    catch_panic(AssertUnwindSafe(|| {
+        let sdk = match sdk_ref(handle) {
+            Ok(s) => s,
+            Err(e) => return e,
+        };
+        let json_str = match c_str_to_str(report_json, report_len) {
+            Ok(s) => s,
+            Err(e) => return e,
+        };
+        let json: serde_json::Value = match serde_json::from_str(json_str) {
+            Ok(v) => v,
+            Err(e) => return invalid_arg_status(&format!("invalid report JSON: {e}")),
+        };
+        let event_type = match json.get("event_type").and_then(serde_json::Value::as_str) {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => return invalid_arg_status("report requires non-empty 'event_type'"),
+        };
+        let details = json
+            .get("details")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
+
+        match sdk
+            .purchase_client()
+            .report_security_event(&event_type, details)
+        {
+            Ok(()) => {
+                let json = serde_json::json!({ "reported": true });
+                let buffer = leak_json_buffer(
+                    serde_json::to_string(&json)
+                        .unwrap_or_default()
+                        .into_bytes(),
+                );
+                unsafe {
+                    if !out_json.is_null() {
+                        *out_json = buffer;
+                    }
+                }
+                ok_status()
+            }
             Err(e) => sdk_error_to_ffi(e),
         }
     }))
@@ -636,6 +963,16 @@ mod tests {
                     "reconnect_delay_ms": 1000,
                     "max_reconnect_attempts": 3,
                     "resume_lifetime_secs": 300
+                },
+                "transport": {
+                    "request_timeout_ms": 1500,
+                    "connect_timeout_ms": 1500,
+                    "max_retry_attempts": 0
+                },
+                "auth": {
+                    "base_url_override": "http://127.0.0.1:1/api/v1",
+                    "device_id": "ffi-test-device",
+                    "clock_skew_grace_ms": 30000
                 }
             }"#,
         )
@@ -830,27 +1167,72 @@ mod tests {
     fn authenticate() {
         let handle = create_sdk();
         unsafe { musterbox_start(handle) };
-        let gid = CString::new("ffi-test-game").unwrap();
-        let ctx = CString::new("{}").unwrap();
+        let auth =
+            CString::new(r#"{"identifier":"player@example.com","password":"hunter2"}"#).unwrap();
         let mut out_id = MusterBoxString {
             data: ptr::null(),
             length: 0,
         };
         let status = unsafe {
+            musterbox_authenticate(handle, auth.as_ptr(), auth.as_bytes().len(), &mut out_id)
+        };
+        // The auth base URL points at an unreachable loopback port, so the real
+        // login attempt must fail cleanly as a session error (no fake success).
+        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_ERROR);
+        assert!(out_id.data.is_null());
+        free_status(status);
+        unsafe { musterbox_shutdown(handle, 0) };
+        destroy_sdk(handle);
+    }
+
+    #[test]
+    fn authenticate_invalid_auth_json() {
+        let handle = create_sdk();
+        let auth = CString::new("not json").unwrap();
+        let status = unsafe {
             musterbox_authenticate(
                 handle,
-                gid.as_ptr(),
-                gid.as_bytes().len(),
-                ctx.as_ptr(),
-                ctx.as_bytes().len(),
-                &mut out_id,
+                auth.as_ptr(),
+                auth.as_bytes().len(),
+                ptr::null_mut(),
             )
         };
-        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_OK);
-        if !out_id.data.is_null() {
-            unsafe { musterbox_string_free(out_id) };
-        }
-        unsafe { musterbox_shutdown(handle, 0) };
+        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_INVALID_ARGUMENT);
+        free_status(status);
+        destroy_sdk(handle);
+    }
+
+    #[test]
+    fn authenticate_missing_identifier() {
+        let handle = create_sdk();
+        let auth = CString::new(r#"{"password":"x"}"#).unwrap();
+        let status = unsafe {
+            musterbox_authenticate(
+                handle,
+                auth.as_ptr(),
+                auth.as_bytes().len(),
+                ptr::null_mut(),
+            )
+        };
+        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_INVALID_ARGUMENT);
+        free_status(status);
+        destroy_sdk(handle);
+    }
+
+    #[test]
+    fn authenticate_missing_password() {
+        let handle = create_sdk();
+        let auth = CString::new(r#"{"identifier":"player@example.com"}"#).unwrap();
+        let status = unsafe {
+            musterbox_authenticate(
+                handle,
+                auth.as_ptr(),
+                auth.as_bytes().len(),
+                ptr::null_mut(),
+            )
+        };
+        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_INVALID_ARGUMENT);
+        free_status(status);
         destroy_sdk(handle);
     }
 
@@ -923,6 +1305,142 @@ mod tests {
         assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_OK);
         unsafe { musterbox_buffer_free(buf) };
         unsafe { musterbox_shutdown(handle, 0) };
+        destroy_sdk(handle);
+    }
+
+    #[test]
+    fn refresh_session_without_session_returns_not_refreshed() {
+        let handle = create_sdk();
+        let mut buf = MusterBoxBuffer {
+            data: ptr::null(),
+            length: 0,
+        };
+        // No session: the SDK short-circuits to Ok(false) without any network.
+        let status = unsafe { musterbox_refresh_session(handle, &mut buf) };
+        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_OK);
+        assert!(!buf.data.is_null());
+        let json = unsafe {
+            std::str::from_utf8(std::slice::from_raw_parts(buf.data, buf.length)).unwrap()
+        };
+        assert!(json.contains("\"refreshed\":false"), "got {json}");
+        unsafe { musterbox_buffer_free(buf) };
+        destroy_sdk(handle);
+    }
+
+    #[test]
+    fn refresh_session_with_null_handle() {
+        let status = unsafe { musterbox_refresh_session(ptr::null_mut(), ptr::null_mut()) };
+        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_NULL_HANDLE);
+        free_status(status);
+    }
+
+    #[test]
+    fn get_session_status_returns_sdk_state() {
+        let handle = create_sdk();
+        let mut buf = MusterBoxBuffer {
+            data: ptr::null(),
+            length: 0,
+        };
+        let status = unsafe { musterbox_get_session_status(handle, &mut buf) };
+        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_OK);
+        assert!(!buf.data.is_null());
+        let json = unsafe {
+            std::str::from_utf8(std::slice::from_raw_parts(buf.data, buf.length)).unwrap()
+        };
+        assert!(json.contains("\"authenticated\":false"), "got {json}");
+        assert!(json.contains("\"game_id\""), "got {json}");
+        // No token may ever cross the ABI (ADR-082): the only permitted
+        // mention is the `has_valid_token` boolean flag.
+        assert!(
+            !json.contains("access_token") && !json.contains("refresh_token"),
+            "token value leaked: {json}"
+        );
+        unsafe { musterbox_buffer_free(buf) };
+        destroy_sdk(handle);
+    }
+
+    #[test]
+    fn purchase_request_invalid_json() {
+        let handle = create_sdk();
+        let req = CString::new("not json").unwrap();
+        let status = unsafe {
+            musterbox_purchase_request(handle, req.as_ptr(), req.as_bytes().len(), ptr::null_mut())
+        };
+        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_INVALID_ARGUMENT);
+        free_status(status);
+        destroy_sdk(handle);
+    }
+
+    #[test]
+    fn purchase_request_missing_item_id() {
+        let handle = create_sdk();
+        let req = CString::new(r#"{"amount":1.5,"purchase_id":"p-1"}"#).unwrap();
+        let status = unsafe {
+            musterbox_purchase_request(handle, req.as_ptr(), req.as_bytes().len(), ptr::null_mut())
+        };
+        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_INVALID_ARGUMENT);
+        free_status(status);
+        destroy_sdk(handle);
+    }
+
+    #[test]
+    fn purchase_request_without_session_is_not_fabricated() {
+        let handle = create_sdk();
+        unsafe { musterbox_start(handle) };
+        let req = CString::new(r#"{"item_id":"item-1","amount":1.5,"purchase_id":"p-1"}"#).unwrap();
+        let mut buf = MusterBoxBuffer {
+            data: ptr::null(),
+            length: 0,
+        };
+        let status = unsafe {
+            musterbox_purchase_request(handle, req.as_ptr(), req.as_bytes().len(), &mut buf)
+        };
+        // Session-backed client has no credentials: the SDK must fail honestly
+        // (SessionNotAuthenticated) rather than fabricate a PIN session.
+        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_ERROR);
+        assert_eq!(status.error_code, 8, "expected SessionNotAuthenticated");
+        assert!(buf.data.is_null());
+        free_status(status);
+        unsafe { musterbox_shutdown(handle, 0) };
+        destroy_sdk(handle);
+    }
+
+    #[test]
+    fn purchase_verify_invalid_json() {
+        let handle = create_sdk();
+        let req = CString::new("nope").unwrap();
+        let status = unsafe {
+            musterbox_purchase_verify(handle, req.as_ptr(), req.as_bytes().len(), ptr::null_mut())
+        };
+        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_INVALID_ARGUMENT);
+        free_status(status);
+        destroy_sdk(handle);
+    }
+
+    #[test]
+    fn purchase_verify_missing_session_id() {
+        let handle = create_sdk();
+        let req = CString::new(
+            r#"{"session_token":"t","pin":"1234","amount":1,"destination_address":"0x1","idempotency_key":"k"}"#,
+        )
+        .unwrap();
+        let status = unsafe {
+            musterbox_purchase_verify(handle, req.as_ptr(), req.as_bytes().len(), ptr::null_mut())
+        };
+        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_INVALID_ARGUMENT);
+        free_status(status);
+        destroy_sdk(handle);
+    }
+
+    #[test]
+    fn purchase_report_invalid_json() {
+        let handle = create_sdk();
+        let req = CString::new("{}").unwrap();
+        let status = unsafe {
+            musterbox_purchase_report(handle, req.as_ptr(), req.as_bytes().len(), ptr::null_mut())
+        };
+        assert_eq!(status.result, MusterBoxFfiResult::MBX_FFI_INVALID_ARGUMENT);
+        free_status(status);
         destroy_sdk(handle);
     }
 }

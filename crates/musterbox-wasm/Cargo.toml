@@ -1,0 +1,79 @@
+[package]
+name = "musterbox-wasm"
+version.workspace = true
+edition.workspace = true
+description = "MusterBox SDK — WebAssembly platform runtime (browser auth, transport, session, events)"
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[lints.clippy]
+# Mirror the workspace clippy policy. Specified here (rather than inherited)
+# so this crate can relax `unsafe_code` for the wasm-bindgen boundary.
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+exit = "warn"
+dbg_macro = "warn"
+
+[lints.rust]
+# The wasm-bindgen boundary generates unsafe extern glue; this crate is the
+# sanctioned WebAssembly interop surface (mirroring musterbx-ffi / -native).
+unsafe_code = "allow"
+
+[dependencies]
+musterbox-core = { path = "../musterbox-core" }
+musterbox-protocol = { path = "../musterbox-protocol" }
+musterbox-config = { path = "../musterbox-config" }
+musterbox-runtime = { path = "../musterbox-runtime" }
+musterbox-storage = { path = "../musterbox-storage", default-features = false, features = ["memory"] }
+musterbox-session = { path = "../musterbox-session", default-features = false }
+
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["v4", "serde", "js"] }
+sha2 = { workspace = true }
+tracing = { workspace = true }
+
+# Enable getrandom's JS backend for wasm32-unknown-unknown so uuid v4 / rand
+# produce real randomness in the browser (without this they return
+# Error::UNSUPPORTED at runtime). Feature is additive; harmless on native.
+[dev-dependencies]
+# Send-free single-threaded block_on for host-side tests of the async auth
+# client (the wasm runtime drives the same futures on the JS thread).
+pollster = "0.4"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "AbortController",
+    "AbortSignal",
+    "BinaryType",
+    "CloseEvent",
+    "Document",
+    "ErrorEvent",
+    "Event",
+    "EventTarget",
+    "Headers",
+    "HtmlElement",
+    "MessageEvent",
+    "Performance",
+    "Request",
+    "RequestCredentials",
+    "RequestInit",
+    "RequestMode",
+    "Response",
+    "Storage",
+    "WebSocket",
+    "Window",
+    "console",
+] }
+console_error_panic_hook = "0.1"

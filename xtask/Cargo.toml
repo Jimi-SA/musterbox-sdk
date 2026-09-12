@@ -15,4 +15,5 @@ chrono = { version = "0.4", features = ["clock"] }
 semver = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = "0.10"
 toml_edit = "0.22"

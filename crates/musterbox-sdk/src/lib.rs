@@ -22,12 +22,21 @@
 pub mod error;
 pub mod event;
 pub mod handle;
+pub mod purchase;
+pub mod security;
 pub mod status;
 pub mod wallet;
 
 pub use error::{SdkError, SdkErrorCode};
 pub use event::{LifecycleEvent, PipelineEvent, SdkEvent, SessionEvent};
 pub use handle::MusterBoxSdk;
+pub use purchase::{
+    MintRequest, PinSession, PinVerifyOutcome, PurchaseClient, PurchasePreflight, VerifyRequest,
+};
+pub use security::{
+    EnvironmentCheckResult, EnvironmentRisk, LEVEL_SAFE, LEVEL_WARN, check_environment_integrity,
+    platform,
+};
 pub use status::{PlayerContext, SdkLifecycleState, SdkStatus, SessionStatus, ShutdownMode};
 pub use wallet::{WalletStream, WalletStreamState, WalletUpdate};
 
@@ -38,7 +47,7 @@ pub use musterbox_runtime::{RuntimeMode, TickBudget, TickResult};
 
 pub const SDK_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const ABI_VERSION_MAJOR: u32 = 1;
-pub const ABI_VERSION_MINOR: u32 = 0;
+pub const ABI_VERSION_MINOR: u32 = 2;
 pub const ABI_VERSION_PATCH: u32 = 0;
 
 #[derive(Debug)]
@@ -55,6 +64,7 @@ mod tests {
     use super::*;
     use musterbox_config::{UnvalidatedConfig, ValidationMode};
     use musterbox_runtime::TickBudget;
+    use std::sync::Arc;
 
     fn valid_config() -> ValidatedConfig {
         use musterbox_config::Environment;
@@ -91,6 +101,7 @@ mod tests {
                 token_refresh_threshold_percent: 80,
                 credential_store_type: "in_memory".into(),
             },
+            auth: musterbox_config::AuthConfig::default(),
             transport: musterbox_config::TransportConfig::default(),
             diagnostics: musterbox_config::DiagnosticsConfig::default(),
         };
@@ -152,11 +163,79 @@ mod tests {
 
     #[test]
     fn authenticate_and_logout() {
+        use musterbox_session::{AuthSuccess, Authenticator, LoginRequest, SessionCredentials};
+        use std::future::Future;
+        use std::pin::Pin;
+
+        struct MockAuth;
+        impl Authenticator for MockAuth {
+            fn login<'a>(
+                &'a self,
+                request: &'a LoginRequest,
+                game_id: &'a str,
+            ) -> Pin<
+                Box<
+                    dyn Future<Output = Result<AuthSuccess, musterbox_session::SessionError>>
+                        + Send
+                        + 'a,
+                >,
+            > {
+                Box::pin(async move {
+                    Ok(AuthSuccess {
+                        credentials: SessionCredentials::new(
+                            format!("access:{}", request.identifier),
+                            "refresh-token".into(),
+                            None,
+                            game_id.to_string(),
+                            300_000,
+                            3_600_000,
+                        ),
+                        requires_otp: false,
+                        user: serde_json::json!({ "id": "u1" }),
+                        message: Some("Login successful".into()),
+                    })
+                })
+            }
+            fn refresh<'a>(
+                &'a self,
+                refresh_token: &'a str,
+                game_id: &'a str,
+            ) -> Pin<
+                Box<
+                    dyn Future<Output = Result<SessionCredentials, musterbox_session::SessionError>>
+                        + Send
+                        + 'a,
+                >,
+            > {
+                Box::pin(async move {
+                    Ok(SessionCredentials::new(
+                        format!("new-access:{refresh_token}"),
+                        format!("new-refresh:{refresh_token}"),
+                        None,
+                        game_id.to_string(),
+                        300_000,
+                        3_600_000,
+                    ))
+                })
+            }
+            fn logout<'a>(
+                &'a self,
+                _access_token: &'a str,
+                _device_id: Option<&'a str>,
+            ) -> Pin<
+                Box<dyn Future<Output = Result<(), musterbox_session::SessionError>> + Send + 'a>,
+            > {
+                Box::pin(async { Ok(()) })
+            }
+        }
+
         let config = valid_config();
-        let sdk = MusterBoxSdk::initialize(config).unwrap();
+        let sdk = MusterBoxSdk::initialize_with_authenticator(config, Arc::new(MockAuth)).unwrap();
         sdk.start().unwrap();
-        let ctx = PlayerContext::new();
-        assert!(sdk.authenticate("test-game", ctx).is_ok());
+        let success = sdk
+            .authenticate("player@example.com", "hunter2")
+            .expect("mock login succeeds");
+        assert_eq!(success.user["id"], "u1");
         assert!(sdk.session_status().authenticated);
         assert!(!sdk.session_status().session_id.is_empty());
         assert!(sdk.logout().is_ok());

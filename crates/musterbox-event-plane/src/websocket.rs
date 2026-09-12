@@ -148,7 +148,13 @@ impl EventPlane {
         }
     }
 
-    pub async fn authenticate(&self) -> Result<(), WsError> {
+    /// Build the authentication handshake message for an established socket.
+    ///
+    /// The plane does not own a socket writer, so callers transmit the returned
+    /// message over the connection that reached the `Authenticating` state and
+    /// transition to `Connected` via [`Self::mark_connected`] once the backend
+    /// acknowledges the session.
+    pub fn build_auth_message(&self) -> Result<String, WsError> {
         let token = self.session.access_token().ok_or_else(|| {
             WsError::new(
                 WsErrorCode::AuthenticationRejected,
@@ -156,16 +162,30 @@ impl EventPlane {
             )
         })?;
 
-        let _auth_msg = serde_json::json!({
+        let auth_msg = serde_json::json!({
             "type": "authenticate",
             "token": token,
             "game_id": self.session.game_id(),
             "protocol_version": "1.0",
         });
 
-        debug!("Sending authentication message");
+        serde_json::to_string(&auth_msg).map_err(|e| {
+            WsError::new(
+                WsErrorCode::MalformedMessage,
+                format!("failed to serialize authentication message: {e}"),
+            )
+        })
+    }
 
-        let mut sm = self.state_machine.lock().await;
+    /// Produce the authentication handshake message for the caller to transmit.
+    ///
+    /// This does not fabricate a successful handshake: the caller must actually
+    /// send the returned message and transition to `Connected` on backend
+    /// acknowledgment.
+    pub async fn authenticate(&self) -> Result<String, WsError> {
+        let auth_msg = self.build_auth_message()?;
+
+        let sm = self.state_machine.lock().await;
         if sm.current() != ConnectionState::Authenticating {
             return Err(WsError::new(
                 WsErrorCode::InvalidStateTransition,
@@ -173,9 +193,8 @@ impl EventPlane {
             ));
         }
 
-        sm.transition_to(ConnectionState::Connected)?;
-        info!("Authentication successful, transitioned to CONNECTED");
-        Ok(())
+        debug!("Built authentication message for transmission");
+        Ok(auth_msg)
     }
 
     pub async fn mark_connected(&self) {
@@ -335,8 +354,16 @@ mod tests {
             sm.transition_to(ConnectionState::Connecting).unwrap();
             sm.transition_to(ConnectionState::Authenticating).unwrap();
         }
-        assert!(plane.authenticate().await.is_ok());
-        assert_eq!(plane.state().await, ConnectionState::Connected);
+        let message = plane.authenticate().await;
+        assert!(message.is_ok());
+        let message = message.unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&message).unwrap();
+        assert_eq!(parsed["type"], "authenticate");
+        assert_eq!(parsed["game_id"], "game-1");
+        assert!(parsed["token"].is_string());
+        // No fabricated CONNECTED transition: caller must transmit the message
+        // and ack the backend before marking connected.
+        assert_eq!(plane.state().await, ConnectionState::Authenticating);
     }
 
     #[tokio::test]

@@ -1,0 +1,67 @@
+-- musterbox_deferred.script — MusterBox Defold deferred-scheduling sample.
+--
+-- Copy into a Defold project together with the adapter (see
+-- docs/defold/INSTALL.md), attach to a game object, and run. Demonstrates the
+-- 27D deferred-scheduling surface — main-thread, budget-aware work scheduling
+-- that never floods a frame and never touches SDK state:
+--   * defer(callback, delay_ms) — run later on the main thread
+--   * cancel_deferred(handle) / get_pending_deferred() — manage queued work
+--   * deferral budget sharing — deferred callbacks run within the same
+--     per-frame event budget as event dispatch
+
+local musterbox = require("musterbox")
+
+function init(self)
+    self.frame = 0
+    self.staged = false
+    self.stage_handle = nil
+    self.shown = false
+
+    local ok, err = musterbox.create({
+        schema_version = 1,
+        game = { game_id = "your-game-id" },
+    })
+    if not ok then
+        print("[MusterBoxDeferred] create failed: " .. tostring(err))
+        return
+    end
+    musterbox.start()
+
+    -- Bound per-frame dispatch so deferred work can never flood a frame.
+    musterbox.set_max_events_per_frame(16)
+end
+
+function update(self, dt)
+    self.frame = self.frame + 1
+
+    -- Stage a delayed notification at frame 60; the player can cancel it
+    -- before it fires (e.g. tapping a "skip" button).
+    if self.frame == 60 and not self.staged then
+        self.staged = true
+        self.stage_handle = musterbox.defer(function()
+            print("[MusterBoxDeferred] staged notification fired")
+            self.shown = true
+        end, 2500) -- 2.5s from now, wall-clock
+        print("[MusterBoxDeferred] staged handle=" .. tostring(self.stage_handle)
+              .. " pending=" .. tostring(musterbox.get_pending_deferred()))
+    end
+
+    -- Cancel the staged work if the player skips (input handled elsewhere).
+    if self.frame == 90 and self.staged and not self.shown then
+        local cancelled = musterbox.cancel_deferred(self.stage_handle)
+        print("[MusterBoxDeferred] cancel=" .. tostring(cancelled)
+              .. " pending=" .. tostring(musterbox.get_pending_deferred()))
+        self.staged = false
+    end
+
+    -- Deferred callbacks run here, within the per-frame event budget.
+    musterbox.poll_and_dispatch()
+end
+
+function final(self)
+    -- Pending deferred work is dropped on graceful shutdown.
+    print("[MusterBoxDeferred] pending at shutdown="
+          .. tostring(musterbox.get_pending_deferred()))
+    musterbox.shutdown(0)
+    musterbox.destroy()
+end

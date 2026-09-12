@@ -44,6 +44,8 @@ pub enum ConfigErrorCode {
     DeprecatedField,
     /// Unsafe production configuration.
     UnsafeProductionConfig,
+    /// Invalid authentication API base URL.
+    InvalidAuthBaseUrl,
 }
 
 impl ConfigErrorCode {
@@ -69,6 +71,7 @@ impl ConfigErrorCode {
             Self::SuspiciousSecret => "MBX-CONFIG-016",
             Self::DeprecatedField => "MBX-CONFIG-017",
             Self::UnsafeProductionConfig => "MBX-CONFIG-018",
+            Self::InvalidAuthBaseUrl => "MBX-CONFIG-019",
         }
     }
 
@@ -94,6 +97,7 @@ impl ConfigErrorCode {
             Self::SuspiciousSecret => "suspicious secret material detected",
             Self::DeprecatedField => "deprecated configuration field",
             Self::UnsafeProductionConfig => "unsafe production configuration",
+            Self::InvalidAuthBaseUrl => "invalid authentication API base URL",
         }
     }
 }
@@ -209,6 +213,7 @@ mod tests {
             ConfigErrorCode::SuspiciousSecret,
             ConfigErrorCode::DeprecatedField,
             ConfigErrorCode::UnsafeProductionConfig,
+            ConfigErrorCode::InvalidAuthBaseUrl,
         ];
         let strings: Vec<&str> = codes.iter().map(ConfigErrorCode::code_str).collect();
         let unique: std::collections::HashSet<&str> = strings.iter().copied().collect();
@@ -242,6 +247,7 @@ mod tests {
             ConfigErrorCode::SuspiciousSecret,
             ConfigErrorCode::DeprecatedField,
             ConfigErrorCode::UnsafeProductionConfig,
+            ConfigErrorCode::InvalidAuthBaseUrl,
         ];
         for code in &codes {
             assert!(!code.description().is_empty());

@@ -1,0 +1,96 @@
+-- musterbox_runtime.script — MusterBox Defold runtime-lifecycle sample.
+--
+-- Copy into a Defold project together with the adapter (see
+-- docs/defold/INSTALL.md), attach to a game object, and run. Demonstrates the
+-- adapter-owned runtime concerns (all pure scheduling — the certified SDK
+-- remains the sole owner of its own state):
+--   * lifecycle state machine (get_lifecycle)
+--   * event scheduler tuning (poll interval + per-frame event budget)
+--   * scheduler observability (get_scheduler_stats)
+--   * app suspend/resume -> scheduler pause/resume (window.set_listener)
+--   * status + diagnostics, graceful shutdown
+
+local musterbox = require("musterbox")
+local window = require("window")
+
+function init(self)
+    self.frame = 0
+    self.printed_status = false
+
+    -- Adapter lifecycle: none -> created -> started.
+    print("[MusterBoxRuntime] lifecycle=" .. musterbox.get_lifecycle())
+
+    local ok, err = musterbox.create({
+        schema_version = 1,
+        game = { game_id = "your-game-id" },
+    })
+    if not ok then
+        print("[MusterBoxRuntime] create failed: " .. tostring(err))
+        return
+    end
+    print("[MusterBoxRuntime] lifecycle=" .. musterbox.get_lifecycle())
+
+    -- Scheduler tuning: poll at most every 16ms and cap per-frame dispatch so
+    -- the frame loop is never starved (the SDK queue is lossless).
+    musterbox.set_poll_interval_ms(16)
+    musterbox.set_max_events_per_frame(32)
+
+    if not musterbox.start() then
+        print("[MusterBoxRuntime] start failed")
+        return
+    end
+    print("[MusterBoxRuntime] lifecycle=" .. musterbox.get_lifecycle())
+
+    -- Suspend/resume: pause event draining while the app is in the
+    -- background. Events are NOT dropped; they are drained on resume. On
+    -- native the extension OnEvent hook pauses automatically; this hook keeps
+    -- HTML5 correct (window.set_listener + WINDOW_EVENT_FOCUS_*).
+    window.set_listener(function(self_l, event_id)
+        if event_id == window.WINDOW_EVENT_FOCUS_LOST then
+            musterbox.set_scheduler_paused(true)
+        elseif event_id == window.WINDOW_EVENT_FOCUS_GAINED then
+            musterbox.set_scheduler_paused(false)
+        end
+    end)
+end
+
+function update(self, dt)
+    self.frame = self.frame + 1
+    -- Native builds drain automatically via the dmExtension::Update hook
+    -- (which honors the poll interval + pause flag); the explicit call keeps
+    -- the sample correct on HTML5 too.
+    musterbox.poll_and_dispatch()
+
+    if self.frame % 60 == 0 and not self.printed_status then
+        self.printed_status = true
+        local status, status_err = musterbox.get_status()
+        if status then
+            print("[MusterBoxRuntime] status lifecycle="
+                  .. tostring(status.lifecycle))
+        elseif status_err then
+            print("[MusterBoxRuntime] status error: " .. tostring(status_err))
+        end
+        local diag, diag_err = musterbox.get_diagnostics()
+        if diag then
+            print("[MusterBoxRuntime] diagnostics version="
+                  .. tostring(diag.version))
+        elseif diag_err then
+            print("[MusterBoxRuntime] diagnostics error: " .. tostring(diag_err))
+        end
+        local stats = musterbox.get_scheduler_stats()
+        print("[MusterBoxRuntime] scheduler polls=" .. tostring(stats.polls)
+              .. " dispatched=" .. tostring(stats.dispatched)
+              .. " callback_errors=" .. tostring(stats.callback_errors)
+              .. " interval_ms=" .. tostring(stats.poll_interval_ms)
+              .. " budget=" .. tostring(stats.max_events_per_frame))
+    end
+end
+
+function final(self)
+    -- Graceful shutdown: stopped -> destroyed.
+    local ok_shut, shut_err = musterbox.shutdown(0)
+    print("[MusterBoxRuntime] shutdown ok=" .. tostring(ok_shut)
+          .. " err=" .. tostring(shut_err))
+    musterbox.destroy()
+    print("[MusterBoxRuntime] lifecycle=" .. musterbox.get_lifecycle())
+end

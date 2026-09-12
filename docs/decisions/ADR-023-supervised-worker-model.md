@@ -49,7 +49,7 @@ When a worker thread exits (either cleanly or due to error/panic):
 When a critical worker exhausts its restart budget:
 
 1. The runtime transitions to `Stopping` state.
-2. `adapter.on_fatal_error(MBX-RUNTIME-023)` is called with diagnostic information.
+2. `adapter.on_fatal_error(MBX-RUNTIME-011)` (`CriticalWorkerFailure`) is called with diagnostic information.
 3. All workers are cancelled (ADR-022).
 4. The runtime transitions to `Stopped` with the error recorded.
 5. The engine is responsible for deciding whether to restart the entire runtime or enter an error state.

@@ -178,7 +178,7 @@ namespace MusterBox
             Debug.Log("[MusterBox] SDK shutdown complete");
         }
 
-        public void Authenticate(string gameId, PlayerContext context)
+        public void Authenticate(string identifier, string password)
         {
             if (!_isInitialized)
             {
@@ -186,11 +186,11 @@ namespace MusterBox
                 return;
             }
 
-            string json = JsonUtility.ToJson(context);
+            string json = JsonUtility.ToJson(
+                new AuthPayload { identifier = identifier, password = password }
+            );
             MusterBoxFfiStatus status = NativeBindings.musterbox_authenticate(
                 _handle,
-                gameId,
-                (UIntPtr)NativeString.Utf8ByteCount(gameId),
                 json,
                 (UIntPtr)NativeString.Utf8ByteCount(json),
                 out MusterBoxString sessionId
@@ -222,6 +222,124 @@ namespace MusterBox
                 ConsumeStatus(status);
             }
             Debug.Log("[MusterBox] Logged out");
+        }
+
+        /// <summary>
+        /// Request a refresh of the SDK-owned session token. The response is
+        /// <c>{"refreshed": bool}</c>; a missing session short-circuits to
+        /// <c>refreshed:false</c> (never a fabricated success, never an error).
+        /// </summary>
+        public bool RefreshSession()
+        {
+            if (!_isInitialized)
+            {
+                Debug.LogError("[MusterBox] SDK not initialized");
+                return false;
+            }
+
+            MusterBoxFfiStatus status = NativeBindings.musterbox_refresh_session(_handle, out MusterBoxBuffer buffer);
+            if (!IsOk(status))
+            {
+                ConsumeStatus(status);
+                return false;
+            }
+
+            string json = ReadBuffer(ref buffer);
+            bool refreshed = false;
+            try
+            {
+                RefreshedShape shape = JsonUtility.FromJson<RefreshedShape>(json);
+                refreshed = shape != null && shape.refreshed;
+            }
+            catch (Exception) { /* malformed response is treated as not refreshed */ }
+            Debug.Log($"[MusterBox] Session refresh: refreshed={refreshed}");
+            return refreshed;
+        }
+
+        /// <summary>Non-token projection of the current session: authenticated,
+        /// has_valid_token, game_id, session_id (JSON).</summary>
+        public string GetSessionStatus()
+        {
+            if (!_isInitialized)
+            {
+                Debug.LogError("[MusterBox] SDK not initialized");
+                return null;
+            }
+
+            MusterBoxFfiStatus status = NativeBindings.musterbox_get_session_status(_handle, out MusterBoxBuffer buffer);
+            if (!IsOk(status))
+            {
+                ConsumeStatus(status);
+                return null;
+            }
+            return ReadBuffer(ref buffer);
+        }
+
+        /// <summary>Secure-purchase preflight relay: sends a purchase request
+        /// JSON ({item_id, amount}) and returns the SDK-owned outcome JSON.</summary>
+        public string PurchaseRequest(string requestJson)
+        {
+            return PurchaseRelay("request", requestJson);
+        }
+
+        /// <summary>Secure-purchase PIN-verification relay: sends a verify JSON
+        /// ({item_id, pin_session, pin}) and returns the SDK-owned outcome JSON.</summary>
+        public string PurchaseVerify(string verifyJson)
+        {
+            return PurchaseRelay("verify", verifyJson);
+        }
+
+        /// <summary>Secure-purchase security-event relay: sends a report JSON
+        /// ({item_id, event}) and returns the SDK-owned outcome JSON.</summary>
+        public string PurchaseReport(string reportJson)
+        {
+            return PurchaseRelay("report", reportJson);
+        }
+
+        private string PurchaseRelay(string op, string json)
+        {
+            if (!_isInitialized)
+            {
+                Debug.LogError("[MusterBox] SDK not initialized");
+                return null;
+            }
+
+            MusterBoxFfiStatus status;
+            MusterBoxBuffer buffer;
+            switch (op)
+            {
+                case "request":
+                    status = NativeBindings.musterbox_purchase_request(_handle, json, (UIntPtr)NativeString.Utf8ByteCount(json), out buffer);
+                    break;
+                case "verify":
+                    status = NativeBindings.musterbox_purchase_verify(_handle, json, (UIntPtr)NativeString.Utf8ByteCount(json), out buffer);
+                    break;
+                default:
+                    status = NativeBindings.musterbox_purchase_report(_handle, json, (UIntPtr)NativeString.Utf8ByteCount(json), out buffer);
+                    break;
+            }
+
+            if (!IsOk(status))
+            {
+                ConsumeStatus(status);
+                return null;
+            }
+            return ReadBuffer(ref buffer);
+        }
+
+        private static string ReadBuffer(ref MusterBoxBuffer buffer)
+        {
+            if (buffer.Data == IntPtr.Zero) return null;
+            string json = NativeString.FromUtf8(buffer.Data, (int)buffer.Length.ToUInt64());
+            NativeBindings.musterbox_buffer_free(buffer);
+            buffer = default;
+            return json;
+        }
+
+        [Serializable]
+        private sealed class RefreshedShape
+        {
+            public bool refreshed;
         }
 
         public void SubmitEvent(string eventType, byte[] payload)

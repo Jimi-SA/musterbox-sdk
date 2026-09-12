@@ -1,0 +1,11 @@
+{
+  "name": "musterbox-cocos-demo",
+  "version": "1.0.0",
+  "description": "Cocos Creator demo driving the certified MusterBox JS SDK (web build).",
+  "creator": {
+    "version": "3.8.8"
+  },
+  "dependencies": {},
+  "devDependencies": {},
+  "uuid": "baaafc3e-b58d-4100-9f89-1e4044dcdd45"
+}

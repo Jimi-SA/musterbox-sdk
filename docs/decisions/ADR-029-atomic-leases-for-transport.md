@@ -32,81 +32,83 @@ We implement an atomic lease (claim) system for the transport layer:
 
 ### Lease Semantics
 
-1. **Atomic batch claim**: `claim(N)` atomically selects up to N PENDING
-   events and transitions them to CLAIMED in a single transaction.
+1. **Atomic batch claim**: `claim_pending(ClaimRequest)` atomically selects up
+   to N PENDING events and transitions them to CLAIMED in a single transaction.
 2. **Time-bounded lease**: Each claim records a `lease_expires` timestamp.
    If the worker does not acknowledge before expiry, the lease is forfeit.
-3. **Automatic expiry recovery**: On startup or periodically, the recovery
-   procedure scans for expired claims and reverts them to PENDING.
-4. **Bounded retries**: Each time a claim expires and is reverted, the
-   event's `retry_count` increments. After `max_retry_count` expirations,
-   the event is dead-lettered.
+3. **Automatic expiry recovery**: `recover_expired_claims(now_ms)` scans for
+   expired claims and reverts them to PENDING, clearing the lease.
+4. **Attempt tracking**: The `attempt_count` field increments on each claim.
+   Dead-lettering is **caller-driven**: the storage layer never dead-letters
+   automatically. A worker that exhausts its own delivery budget calls
+   `release_claim(reschedule: false)` or `dead_letter(...)` explicitly.
 
 ### Lease Lifecycle
 
 ```
-  claim(batch_size)
+  claim_pending(maximum_events)
        │
        ▼
   ┌──────────────────────┐
   │ Atomic batch select   │
   │ SELECT ... WHERE      │
-  │   state = 'PENDING'   │
-  │ LIMIT :batch_size     │
+  │   state = 'pending'   │
+  │ LIMIT :maximum_events │
   │ FOR UPDATE            │
   │                       │
   │ UPDATE events         │
-  │ SET state = 'CLAIMED',│
-  │   lease_expires = NOW │
-  │   + :lease_duration   │
+  │ SET state = 'claimed',│
+  │   lease_expires_at =  │
+  │   NOW + :lease_secs   │
   │ WHERE id IN (...)     │
   └──────────┬───────────┘
              │
              ▼
   ┌──────────────────────┐
-  │ Return Vec<Lease>     │
-  │ with event_ids and    │
-  │ expiry timestamps     │
+  │ Return ClaimedBatch   │
+  │ with claimed events   │
+  │ and byte totals       │
   └──────────┬───────────┘
              │
      ┌───────┴───────┐
      │               │
      ▼               ▼
-  ┌────────┐  ┌────────────────┐
-  │ Worker │  │ Worker crashes  │
-  │ ack()  │  │ (no ack)       │
-  └────┬───┘  └───────┬────────┘
-       │              │
-       ▼              ▼
-  ┌────────┐  ┌────────────────┐
-  │ DONE   │  │ Lease expires  │
-  │        │  │ auto-recover   │
-  └────────┘  │ CLAIMED→PENDING│
-              │ retry_count++  │
-              └────────────────┘
+   ┌────────┐  ┌────────────────┐
+   │ Worker │  │ Worker crashes  │
+   │ ack()  │  │ (no ack)       │
+   └────┬───┘  └───────┬────────┘
+        │              │
+        ▼              ▼
+   ┌────────┐  ┌────────────────┐
+   │ DONE   │  │ Lease expires  │
+   │        │  │ recover        │
+   └────────┘  │ CLAIMED→PENDING│
+               └────────────────┘
 ```
 
 ### Lease Configuration
 
+Lease duration is set per claim request via `ClaimRequest.lease_duration_secs`:
+
 ```rust
-pub struct LeaseDuration(pub Duration);
-
-impl LeaseDuration {
-    pub const SHORT: Self = Self(Duration::from_secs(15));
-    pub const DEFAULT: Self = Self(Duration::from_secs(30));
-    pub const LONG: Self = Self(Duration::from_secs(120));
-}
-
 pub struct ClaimRequest {
-    pub batch_size: usize,
-    pub lease_duration: LeaseDuration,
+    pub owner: LeaseOwnerId,
+    pub maximum_events: usize,
+    pub maximum_bytes: usize,
+    pub lease_duration_secs: u64,
+    pub now_ms: u64,
 }
 
-pub struct Lease {
-    pub event_id: EventId,
-    pub expires_at: Timestamp,
+pub struct ClaimedBatch {
+    pub events: Vec<StoredEvent>,
+    pub total_bytes: usize,
+    pub events_claimed: usize,
 }
 ```
+
+A claimed event carries the lease fields `lease_owner` and
+`lease_expires_at`; expiry is detected and reverted by
+`recover_expired_claims(now_ms)`.
 
 ## Consequences
 
@@ -114,9 +116,10 @@ pub struct Lease {
 
 - **No duplicate delivery**: Atomic claim ensures exactly one worker holds
   each event at any time.
-- **Crash recovery**: Expired claims are automatically detected and reverted.
-  No events are permanently lost due to worker crashes.
-- **Bounded retries**: The retry counter prevents infinite retry loops.
+- **Crash recovery**: Expired claims are detected and reverted by
+  `recover_expired_claims`. No events are permanently lost due to worker
+  crashes.
+- **Bounded retries**: The attempt budget prevents infinite retry loops.
   Events that repeatedly fail are dead-lettered for investigation.
 - **Configurable timeouts**: Lease duration can be tuned per use case.
   Short leases for fast processing, long leases for slow backends.

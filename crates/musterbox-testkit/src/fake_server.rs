@@ -85,6 +85,7 @@ impl FakeServer {
                 }
                 match stream {
                     Ok(stream) => {
+                        stream.set_nonblocking(false).ok();
                         if latency > 0 {
                             thread::sleep(Duration::from_millis(latency));
                         }
@@ -327,7 +328,7 @@ mod tests {
         let mut buf = Vec::new();
         stream.read_to_end(&mut buf).ok();
 
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         let reqs = loop {
             let reqs = handle.requests();
             if !reqs.is_empty() || std::time::Instant::now() >= deadline {

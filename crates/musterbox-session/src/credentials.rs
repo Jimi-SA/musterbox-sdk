@@ -1,9 +1,13 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::redact::RedactedToken;
+
+/// Current wall-clock time in milliseconds since the UNIX epoch.
+#[must_use]
+pub fn unix_now_ms() -> u64 {
+    musterbox_time::now_ms()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionCredentials {
@@ -26,10 +30,7 @@ impl SessionCredentials {
         access_token_lifetime_ms: u64,
         refresh_token_lifetime_ms: u64,
     ) -> Self {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
+        let now = unix_now_ms();
 
         Self {
             access_token,
@@ -44,27 +45,15 @@ impl SessionCredentials {
     }
 
     pub fn access_token_expired(&self) -> bool {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
-        now >= self.access_token_expires_at_ms
+        now_ms() >= self.access_token_expires_at_ms
     }
 
     pub fn refresh_token_expired(&self) -> bool {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
-        now >= self.refresh_token_expires_at_ms
+        now_ms() >= self.refresh_token_expires_at_ms
     }
 
     pub fn access_token_ttl_ms(&self) -> u64 {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
-        self.access_token_expires_at_ms.saturating_sub(now)
+        self.access_token_expires_at_ms.saturating_sub(now_ms())
     }
 
     pub fn should_refresh(&self, threshold_pct: u8) -> bool {
@@ -101,4 +90,8 @@ pub struct SafeCredentialsView {
     pub resume_token: Option<RedactedToken>,
     pub issued_at_ms: u64,
     pub access_token_expires_at_ms: u64,
+}
+
+fn now_ms() -> u64 {
+    unix_now_ms()
 }

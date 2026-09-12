@@ -1,0 +1,66 @@
+-- musterbox_diagnostics.script — MusterBox Defold diagnostics sample.
+--
+-- Copy into a Defold project together with the adapter (see
+-- docs/defold/INSTALL.md), attach to a game object, and run. Demonstrates the
+-- 27D adapter-owned diagnostics + scheduling-shaping surface:
+--   * get_snapshot() / adapter_version() — read-only adapter telemetry that is
+--     safe to surface in support logs (no SDK internals, no secrets)
+--   * set_priority_tags({...}) — dispatch priority event types first within a
+--     poll batch (deterministic order preserved)
+--   * set_event_coalescing(true, n) — cap per-type dispatch per batch (keeps
+--     the last n, batch order preserved)
+--   * set_callback_timing(true) — per-callback os.clock cost accumulation
+
+local musterbox = require("musterbox")
+
+function init(self)
+    self.frame = 0
+
+    local ok, err = musterbox.create({
+        schema_version = 1,
+        game = { game_id = "your-game-id" },
+    })
+    if not ok then
+        print("[MusterBoxDiagnostics] create failed: " .. tostring(err))
+        return
+    end
+    musterbox.start()
+
+    -- Priority shaping: 'purchase-verdict' events dispatch before the rest in
+    -- a batch, so time-sensitive results are not starved by telemetry floods.
+    musterbox.set_priority_tags({ "purchase-verdict" })
+
+    -- Coalescing: at most 4 of the same type per batch; the last 4 are kept.
+    musterbox.set_event_coalescing(true, 4)
+
+    -- Per-callback timing: accumulates into scheduler_stats.callback_time_*.
+    musterbox.set_callback_timing(true)
+end
+
+function update(self, dt)
+    self.frame = self.frame + 1
+    musterbox.poll_and_dispatch()
+
+    -- Render a support-diagnostics line once a second.
+    if self.frame % 60 == 0 then
+        local snap = musterbox.get_snapshot()
+        local s = snap.scheduler
+        print("[MusterBoxDiagnostics] v" .. snap.adapter_version
+              .. " lifecycle=" .. snap.lifecycle
+              .. " uptime_ms=" .. string.format("%.0f", snap.uptime_ms)
+              .. " polls=" .. s.polls
+              .. " dispatched=" .. s.dispatched
+              .. " coalesced=" .. s.coalesced
+              .. " cb_err=" .. s.callback_errors
+              .. " cb_avg_ms=" .. string.format("%.3f",
+                  s.dispatched > 0
+                  and (s.callback_time_total_ms / s.dispatched) or 0)
+              .. " cb_max_ms=" .. string.format("%.3f",
+                  s.callback_time_max_ms or 0))
+    end
+end
+
+function final(self)
+    musterbox.shutdown(0)
+    musterbox.destroy()
+end

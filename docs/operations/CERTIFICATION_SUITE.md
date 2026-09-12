@@ -7,7 +7,7 @@ in-process against the real SDK crates.
 ## Overview
 
 - **Crate:** `musterbox-certification`
-- **Suite size:** 52 tests across 9 categories
+- **Suite size:** 54 tests across 9 categories
 - **Verdict:** `PRODUCTION READY` or `NOT READY`
 - **Runtime:** full suite `< 5 min` (measured ~0.2 s), smoke `< 30 s`
 - **Network:** none — no scenario contacts a backend
@@ -28,7 +28,7 @@ Flags:
 
 | Flag | Meaning |
 |---|---|
-| `--suite all\|smoke` | `all` (default) runs 52 tests; `smoke` runs 9 (one per category) |
+| `--suite all\|smoke` | `all` (default) runs 54 tests; `smoke` runs 9 (one per category) |
 | `--category <name>` | Run a single category (overrides `--suite`) |
 | `--output <path>` | Markdown report path (default `reports/certification/CERTIFICATION_REPORT.md`) |
 | `--json` | Emit the summary as JSON on stdout |
@@ -68,3 +68,21 @@ verdict, and sign-off. `--json` emits the same data machine-readably.
 
 See `docs/operations/PRODUCTION_READINESS.md` for how the suite is used as
 a staging gate.
+
+## Web/WASM certification (Prompt 23 series)
+
+The in-process suite above certifies the Rust core. The **web stack** has its
+own deterministic, offline certification gates (ADR-086/087), all documented in
+`docs/wasm/BROWSER_VALIDATION.md` and evidenced in the `reports/PROMPT_23C_*`
+bundle:
+
+```bash
+node scripts/browser-smoke.mjs --all            # 6 web targets, Chromium
+node scripts/browser-integration.mjs            # 27 scenarios, 3 engines
+bash scripts/ts-certification.sh                # JS/TS API surface cells
+bash scripts/build-godot-html5.sh               # godot export + artifact gate
+```
+
+The Godot HTML5 smoke gate additionally requires `title=PASS` **and** a
+non-empty `#result` so a shell-level false positive cannot satisfy it. The
+`browser-smoke` job runs the 5 buildable targets on every CI push/PR to `main`.

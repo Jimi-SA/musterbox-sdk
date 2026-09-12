@@ -1,42 +1,37 @@
 # Session Error Codes
 
-All session errors use the `MBX-SESSION-NNN` prefix.
+All session errors use the `MBX-SESSION-NNN` prefix. The canonical source is
+`SessionErrorCode` in `crates/musterbox-session/src/error.rs`.
 
-| Code | Name | Description | Retryable |
-|------|------|-------------|-----------|
-| 001 | AuthenticationFailed | Authentication credentials rejected | No |
-| 002 | SessionCreationFailed | Failed to create new session | No |
-| 003 | SessionNotFound | Session ID does not exist on server | No |
-| 004 | SessionExpired | Session has expired and cannot be used | No |
-| 005 | TokenRefreshFailed | Failed to refresh session token | Yes |
-| 006 | TokenRefreshExhausted | All token refresh attempts exhausted | No |
-| 007 | TokenRevoked | Session token has been revoked | No |
-| 008 | BindingFailed | Failed to bind session to connection | No |
-| 009 | BindingVerificationFailed | Session binding verification failed | No |
-| 010 | MaxSessionsExceeded | Maximum concurrent sessions reached | No |
-| 011 | SessionLimitExceeded | Rate limit for session creation exceeded | Yes (with backoff) |
-| 012 | ConfigurationError | Session configuration is invalid | No |
+| Code | Name | Description |
+|------|------|-------------|
+| MBX-SESSION-001 | `AuthenticationFailed` | Authentication failed |
+| MBX-SESSION-002 | `TokenExpired` | Token has expired |
+| MBX-SESSION-003 | `RefreshFailed` | Token refresh failed |
+| MBX-SESSION-004 | `RefreshInProgress` | Refresh already in progress |
+| MBX-SESSION-005 | `CredentialsNotFound` | No stored credentials found |
+| MBX-SESSION-006 | `RefreshFailedTransient` | Transient refresh failure |
+| MBX-SESSION-007 | `SessionRevoked` | Session has been revoked |
+| MBX-SESSION-008 | `CredentialStoreFailed` | Credential store operation failed |
+| MBX-SESSION-009 | `InvalidCredentialFormat` | Invalid credential format |
+| MBX-SESSION-010 | `ConcurrentAuthentication` | Concurrent authentication attempt |
+| MBX-SESSION-011 | `LogoutFailed` | Logout operation failed |
+| MBX-SESSION-012 | `ScopeMismatch` | Credential scope mismatch |
 
-## Retryability
+`SessionError` carries a `code` (this enum), a `message`, and an optional
+`source` string (attached via `SessionError::with_source`). Display format is
+`MBX-SESSION-NNN: <message>`.
 
-Each error has an associated `Retryability`:
+## Scope
 
-- **SafeToRetry**: The operation can be retried with exponential backoff.
-- **DoNotRetry**: The error is terminal; do not retry.
+These are the session-management namespace (`musterbox-session`
+`SessionManager`, `RefreshCoordinator`). When a session error surfaces through
+the SDK handle, it is wrapped in `SdkError::SessionError` and reaches the FFI
+boundary with the session error code's numeric group (see the C ABI reference).
 
-## Remediation
+## Handling
 
-| Code | Recommended Action |
-|------|-------------------|
-| 001 | Verify authentication credentials and permissions |
-| 002 | Check server availability and authentication status |
-| 003 | Verify session ID and ensure session was not already destroyed |
-| 004 | Re-authenticate to obtain a new session |
-| 005 | Check network connectivity and authentication status |
-| 006 | Increase refresh window or check server availability |
-| 007 | Obtain a new session; previous credentials may be compromised |
-| 008 | Check WebSocket connection state and retry binding |
-| 009 | Re-authenticate; session may be compromised |
-| 010 | Close unused sessions before creating new ones |
-| 011 | Reduce session creation rate or increase limits |
-| 012 | Review session configuration parameters |
+Match on `SessionErrorCode` by code string. `RefreshInProgress` and
+`RefreshFailedTransient` are expected during concurrent/token churn and can be
+retried; `AuthenticationFailed`, `SessionRevoked`, and `ScopeMismatch` require
+re-authentication.

@@ -1,142 +1,57 @@
 # Storage Error Codes
 
-## Overview
+All storage errors use the `MBX-STORAGE-NNN` prefix. The canonical source is
+`StorageError` in `crates/musterbox-storage/src/error.rs`. The event journal
+(`EventJournal`) returns this same `StorageError` enum — there is no separate
+journal error namespace.
 
-All storage errors use the `MBX-STORAGE-NNN` naming convention. Errors are
-organized into categories and severity levels. Each code includes a retry
-indicator.
+| Code | Name | Category | Severity | Retryable | Description |
+|------|------|----------|----------|-----------|-------------|
+| MBX-STORAGE-001 | `InvalidStorageConfiguration` | Configuration | Error | No | Invalid storage configuration |
+| MBX-STORAGE-002 | `BackendUnavailable` | Backend | Critical | Yes | Backend unavailable |
+| MBX-STORAGE-003 | `DatabaseOpenFailure` | Backend | Critical | Yes | Database open failure |
+| MBX-STORAGE-004 | `MigrationFailure` | Maintenance | Critical | No | Migration failure |
+| MBX-STORAGE-005 | `UnsupportedSchemaVersion` | Configuration | Error | No | Unsupported schema version |
+| MBX-STORAGE-006 | `EventSerializationFailure` | Integrity | Error | No | Event serialization failure |
+| MBX-STORAGE-007 | `EventValidationFailure` | Integrity | Warning | No | Event validation failure |
+| MBX-STORAGE-008 | `DuplicateMessageConflict` | Concurrency | Warning | No | Duplicate message conflict |
+| MBX-STORAGE-009 | `InvalidStateTransition` | State | Error | No | Invalid state transition |
+| MBX-STORAGE-010 | `StorageQuotaExceeded` | Quota | Warning | No | Storage quota exceeded |
+| MBX-STORAGE-011 | `EventTooLarge` | Quota | Warning | No | Event too large |
+| MBX-STORAGE-012 | `BatchTooLarge` | Quota | Warning | No | Batch too large |
+| MBX-STORAGE-013 | `ClaimConflict` | Concurrency | Warning | Yes | Claim conflict |
+| MBX-STORAGE-014 | `LeaseOwnershipMismatch` | Concurrency | Error | No | Lease ownership mismatch |
+| MBX-STORAGE-015 | `LeaseExpired` | Concurrency | Warning | Yes | Lease expired |
+| MBX-STORAGE-016 | `EventNotFound` | State | Warning | No | Event not found |
+| MBX-STORAGE-017 | `EventIntegrityFailure` | Integrity | Critical | No | Event integrity failure |
+| MBX-STORAGE-018 | `RecordCorruption` | Corruption | Critical | No | Record corruption |
+| MBX-STORAGE-019 | `DatabaseCorruption` | Corruption | Critical | No | Database corruption |
+| MBX-STORAGE-020 | `RetentionFailure` | Maintenance | Error | Yes | Retention failure |
+| MBX-STORAGE-021 | `CompactionFailure` | Maintenance | Error | Yes | Compaction failure |
+| MBX-STORAGE-022 | `ReadOnlyStorage` | Configuration | Warning | No | Read-only storage |
+| MBX-STORAGE-023 | `InvalidStoragePath` | Configuration | Error | No | Invalid storage path |
+| MBX-STORAGE-024 | `TransactionFailure` | Backend | Error | Yes | Transaction failure |
+| MBX-STORAGE-025 | `StorageInvariantViolation` | Corruption | Critical | No | Storage invariant violation |
 
-## Error Code Table
+## Metadata
 
-### Category: Generic (001–009)
+- **Category** — `StorageErrorCategory`: `Configuration`, `Backend`,
+  `Integrity`, `Quota`, `Concurrency`, `State`, `Corruption`, `Maintenance`.
+- **Severity** — `StorageErrorSeverity`: `Warning`, `Error`, `Critical`.
+- **Retryable** — use `StorageError::is_retryable()` to decide retry policy.
 
-| Code              | Name                 | Description                                   | Severity | Retry |
-|-------------------|----------------------|-----------------------------------------------|----------|-------|
-| MBX-STORAGE-001   | GenericError         | Unspecified storage error                     | Medium   | No    |
-| MBX-STORAGE-002   | NotImplemented       | Operation not supported by this backend       | High     | No    |
-| MBX-STORAGE-003   | Timeout              | Operation timed out                           | Medium   | Yes   |
-| MBX-STORAGE-004   | PermissionDenied     | Insufficient filesystem permissions           | High     | No    |
-| MBX-STORAGE-005   | InvalidArgument      | Bad parameter value                           | Low      | No    |
-| MBX-STORAGE-006   | SerializationFailed  | Cannot serialize event to canonical form       | High     | No    |
-| MBX-STORAGE-007   | DeserializationFailed| Cannot deserialize stored event bytes         | High     | No    |
-| MBX-STORAGE-008   | FingerprintMismatch  | Stored fingerprint does not match recompute   | Critical | No    |
-| MBX-STORAGE-009   | CapacityExceeded     | Backend storage limit reached                 | High     | Yes   |
+## Construction and accessors
 
-### Category: State Transition (010–019)
+Construct via the typed constructors (`StorageError::lease_expired(...)`,
+`StorageError::db_open_failure(...)`, etc. — one per code) or the generic
+`StorageError::new(code, message, category, severity, retryable)` for
+backends that need custom codes. Accessors: `code()`, `message()`,
+`category()`, `severity()`, `is_retryable()`. Display format is
+`MBX-STORAGE-NNN: <message>`.
 
-| Code              | Name                 | Description                                   | Severity | Retry |
-|-------------------|----------------------|-----------------------------------------------|----------|-------|
-| MBX-STORAGE-010   | InvalidTransition    | Requested state transition not allowed        | Medium   | No    |
-| MBX-STORAGE-011   | EventNotFound        | Event ID does not exist in journal            | High     | No    |
-| MBX-STORAGE-012   | AlreadyTerminal      | Event already in terminal state               | Low      | No    |
-| MBX-STORAGE-013   | WrongState           | Event not in expected state for operation     | Medium   | No    |
-| MBX-STORAGE-014   | DuplicateAppend      | Duplicate event detected (deduplicated)       | Low      | No    |
-| MBX-STORAGE-015   | LeaseExpired         | Claim lease has expired                       | Medium   | Yes   |
-| MBX-STORAGE-016   | LeaseConflict        | Cannot claim: event claimed by another worker | Medium   | Yes   |
-| MBX-STORAGE-017   | RetryLimitExceeded   | Max retry count exceeded, dead-lettering      | High     | No    |
-| MBX-STORAGE-018   | TransactionFailed    | Database transaction rolled back              | High     | Yes   |
-| MBX-STORAGE-019   | ConcurrentModification| Multiple writers conflicted on same record   | Medium   | Yes   |
+## Handling
 
-### Category: Claim and Lease (020–029)
-
-| Code              | Name                 | Description                                   | Severity | Retry |
-|-------------------|----------------------|-----------------------------------------------|----------|-------|
-| MBX-STORAGE-020   | ClaimConflict        | Batch claim failed due to concurrent claim    | Medium   | Yes   |
-| MBX-STORAGE-021   | EmptyClaim           | No PENDING events available for claim         | Low      | Yes   |
-| MBX-STORAGE-022   | InvalidLeaseDuration | Lease duration out of allowed range           | Low      | No    |
-| MBX-STORAGE-023   | BatchTooLarge        | Claim batch exceeds maximum allowed size      | Low      | No    |
-| MBX-STORAGE-024   | LeaseOwnerMismatch   | Acknowledge from non-owner worker             | Medium   | No    |
-| MBX-STORAGE-025   | LeaseRecoveryFailed  | Cannot recover expired lease                  | High     | Yes   |
-
-### Category: Backend and Infrastructure (030–039)
-
-| Code              | Name                 | Description                                   | Severity | Retry |
-|-------------------|----------------------|-----------------------------------------------|----------|-------|
-| MBX-STORAGE-030   | BackendUnavailable   | Storage backend not initialized               | Critical | Yes   |
-| MBX-STORAGE-031   | DatabaseLocked       | SQLite database locked by another process     | High     | Yes   |
-| MBX-STORAGE-032   | DiskFull             | No space remaining on storage volume          | Critical | Yes   |
-| MBX-STORAGE-033   | IoError              | Underlying I/O error                          | High     | Yes   |
-| MBX-STORAGE-034   | ConnectionLost       | Database connection lost                      | High     | Yes   |
-| MBX-STORAGE-035   | SchemaIncompatible   | Database schema version mismatch              | Critical | No    |
-
-### Category: Corruption (040–049)
-
-| Code              | Name                 | Description                                   | Severity | Retry |
-|-------------------|----------------------|-----------------------------------------------|----------|-------|
-| MBX-STORAGE-040   | RecordCorruption     | Individual event record corrupt               | High     | No    |
-| MBX-STORAGE-041   | IndexCorruption      | Index or constraint violation detected        | High     | No    |
-| MBX-STORAGE-042   | DatabaseCorruption   | Database-level corruption detected            | Critical | No    |
-| MBX-STORAGE-043   | MigrationCorruption  | Schema migration left inconsistent state      | Critical | No    |
-
-### Category: Operations (050–059)
-
-| Code              | Name                 | Description                                   | Severity | Retry |
-|-------------------|----------------------|-----------------------------------------------|----------|-------|
-| MBX-STORAGE-050   | StartupFailed        | Storage initialization failed at startup      | Critical | No    |
-| MBX-STORAGE-051   | ShutdownFailed       | Storage failed to shut down cleanly           | High     | Yes   |
-| MBX-STORAGE-052   | RecoveryFailed       | Crash recovery procedure failed               | Critical | No    |
-| MBX-STORAGE-053   | CompactionFailed     | Compaction operation failed                   | Medium   | Yes   |
-| MBX-STORAGE-054   | RetentionFailed      | Retention policy enforcement failed           | Medium   | Yes   |
-| MBX-STORAGE-055   | IntegrityCheckFailed | Health check found integrity issues           | High     | No    |
-
-## Severity Levels
-
-| Level      | Impact                                        | Action                    |
-|------------|-----------------------------------------------|---------------------------|
-| Critical   | Data loss risk or system unusable             | Immediate operator alert  |
-| High       | Significant功能受损 but recoverable           | Log and retry/alert       |
-| Medium     | Degraded operation                            | Log and retry             |
-| Low        | Minor issue, no functional impact             | Log only                  |
-
-## Retry Strategy
-
-```
-  Error occurs
-       │
-       ▼
-  ┌──────────────┐
-  │ Retryable?   │
-  └──────┬───────┘
-    Yes  │  No
-    │    │
-    ▼    ▼
-  ┌────┐ ┌──────────────┐
-  │Wait│ │  Log + Alert  │
-  │+   │ └──────────────┘
-  │Retry│
-  │max 3│
-  └──┬──┘
-     │
-     ├─ success ──▶ continue
-     │
-     └─ failure ──▶ escalate severity
-                    alert operator
-```
-
-### Retryable Errors
-
-Errors marked "Yes" for retry may be retried with exponential backoff:
-- Base delay: 100ms
-- Max delay: 30s
-- Max retries: 3
-- Jitter: ±25%
-
-### Non-Retryable Errors
-
-Errors marked "No" for retry indicate permanent failures that require
-operator intervention or code changes.
-
-## Error Propagation
-
-```
-  StorageError
-       │
-       ├──▶ MBX-STORAGE-NNN  (SDK error code)
-       │
-       ├──▶ source error     (underlying cause)
-       │
-       └──▶ context          (event_id, conversation_id, etc.)
-```
-
-All storage errors implement `std::error::Error` and include structured
-context for diagnostics.
+Match on the code string for programmatic handling. Treat
+`BackendUnavailable`, `DatabaseOpenFailure`, `ClaimConflict`, `LeaseExpired`,
+`RetentionFailure`, `CompactionFailure`, and `TransactionFailure` as retryable;
+corruption/integrity codes are terminal and warrant investigation.

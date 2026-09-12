@@ -24,7 +24,7 @@ corrupt data from propagating through the system.
 
 ## Level 1: Record Corruption
 
-**MBX-STORAGE-040** — Individual event record is corrupt.
+**MBX-STORAGE-018 (RecordCorruption)** — Individual event record is corrupt.
 
 ### Detection
 
@@ -75,7 +75,7 @@ future processing. Remaining events are unaffected.
 
 ## Level 2: Index or Constraint Corruption
 
-**MBX-STORAGE-041** — Database index inconsistency or constraint violation.
+**MBX-STORAGE-019 (DatabaseCorruption)** — Database index inconsistency or constraint violation.
 
 ### Detection
 
@@ -141,7 +141,7 @@ Multiple records affected. Index may be inconsistent with data.
 
 ## Level 3: Database Corruption
 
-**MBX-STORAGE-042** — Filesystem-level or database-level corruption.
+**MBX-STORAGE-019 (DatabaseCorruption)** — Filesystem-level or database-level corruption.
 
 ### Detection
 
@@ -191,26 +191,28 @@ Entire database may be compromised.
 
 ### Prevention
 
-- SQLite WAL mode with synchronous=NORMAL
-- Regular VACUUM to prevent fragmentation
+- SQLite WAL mode (`PRAGMA journal_mode=WAL`), `busy_timeout=5000`,
+  `foreign_keys=ON`
+- `PRAGMA integrity_check` via `musterbox storage verify` on every upgrade
 - Monitoring disk health
-- Using journal_size_limit to bound WAL growth
+- Periodic WAL checkpointing (`SqliteEventJournal::checkpoint_wal()`) to bound
+  WAL growth
 
 ### Recovery
 
 1. Attempt automatic WAL recovery
 2. If recovery fails, stop the runtime
-3. Alert the operator with MBX-STORAGE-042
+3. Alert the operator with MBX-STORAGE-019
 4. Operator options:
    a. Restore from backup: `cp backup.db events.db`
    b. Rebuild: delete database, restart (loses all pending events)
-   c. Extract readable records: `musterbox storage recover --salvage`
+   c. Extract readable records: `musterbox storage recover --db ./events.db`
 
 ### Salvage Operation
 
 ```bash
 # Extract readable records from corrupt database
-musterbox storage recover --salvage --output salvaged.json
+musterbox storage recover --db ./events.db
 ```
 
 This reads each record individually, skipping corrupt ones, and writes
@@ -218,7 +220,7 @@ readable records to a JSON file for manual inspection.
 
 ## Level 4: Migration Corruption
 
-**MBX-STORAGE-043** — Schema migration left the database in an inconsistent
+**MBX-STORAGE-004 (MigrationFailure)** — Schema migration left the database in an inconsistent
 state.
 
 ### Detection
@@ -292,7 +294,7 @@ Schema and data are inconsistent. Reads may produce incorrect results.
                          ▼
   ┌──────────────────────────────────────────────────┐
   │ Step 1: Deserialize envelope bytes                │
-  │   FAIL → MBX-STORAGE-040 (Level 1)              │
+  │   FAIL → MBX-STORAGE-018 (Level 1)              │
   └──────────────────────┬───────────────────────────┘
                          │
                          ▼
@@ -304,13 +306,13 @@ Schema and data are inconsistent. Reads may produce incorrect results.
                          ▼
   ┌──────────────────────────────────────────────────┐
   │ Step 3: Validate metadata JSON                    │
-  │   FAIL → MBX-STORAGE-040 (Level 1)              │
+  │   FAIL → MBX-STORAGE-018 (Level 1)              │
   └──────────────────────┬───────────────────────────┘
                          │
                          ▼
   ┌──────────────────────────────────────────────────┐
   │ Step 4: Check state transition validity           │
-  │   FAIL → MBX-STORAGE-041 (Level 2)              │
+  │   FAIL → MBX-STORAGE-019 (Level 2)              │
   └──────────────────────┬───────────────────────────┘
                          │
                          ▼
@@ -324,33 +326,37 @@ Schema and data are inconsistent. Reads may produce incorrect results.
 The `health()` method reports corruption across all levels:
 
 ```rust
-pub struct JournalHealth {
-    pub status: HealthStatus,
-    pub corruption: Vec<CorruptionDetail>,
-}
-
-pub struct CorruptionDetail {
-    pub level: CorruptionLevel,
-    pub event_id: Option<EventId>,
-    pub description: String,
-    pub detected_at: Timestamp,
-}
-
-pub enum CorruptionLevel {
-    Record,
-    IndexOrConstraint,
-    Database,
-    Migration,
+pub struct StorageHealth {
+    pub status: StorageHealthStatus,
+    pub backend: StorageBackendKind,
+    pub schema_version: u32,
+    pub writable: bool,
+    pub pending_events: u64,
+    pub claimed_events: u64,
+    pub acknowledged_events: u64,
+    pub rejected_events: u64,
+    pub dead_letter_events: u64,
+    pub discarded_events: u64,
+    pub database_bytes: Option<u64>,
+    pub quota_bytes: Option<u64>,
+    pub oldest_pending_age_ms: Option<u64>,
+    pub expired_claims: u64,
+    pub corruption_count: u64,
 }
 ```
+
+`corruption_count` increments on every integrity failure (fingerprint
+mismatch, constraint error, or missing migration) detected during normal
+operations. A non-zero count sets `status` to `Corrupted`. The CLI surfaces
+this as `.health.corruption_count` in `musterbox storage inspect --json`.
 
 ## Operator Runbook
 
 ### Level 1 (Record Corruption)
 
 ```
-1. Check logs for MBX-STORAGE-040 events
-2. Run: musterbox storage verify --check-fingerprints
+1. Check logs for MBX-STORAGE-018 events
+2. Run: `musterbox storage verify --db ./events.db` (fingerprint integrity is always checked)
 3. Corrupt events are auto-dead-lettered
 4. No action required unless corruption is widespread
 5. If widespread: check disk health, consider Level 3 response
@@ -359,8 +365,8 @@ pub enum CorruptionLevel {
 ### Level 2 (Index Corruption)
 
 ```
-1. Run: musterbox storage verify --check-all
-2. Run: musterbox storage recover
+1. Run: `musterbox storage verify --db ./events.db`
+2. Run: `musterbox storage recover --db ./events.db`
 3. If verify still fails: REINDEX
 4. If REINDEX fails: escalate to Level 3
 ```

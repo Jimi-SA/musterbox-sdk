@@ -39,10 +39,8 @@ namespace MusterBox.Native
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         public static extern MusterBoxFfiStatus musterbox_authenticate(
             IntPtr handle,
-            [MarshalAs(UnmanagedType.LPUTF8Str)] string gameId,
-            UIntPtr gameIdLen,
-            [MarshalAs(UnmanagedType.LPUTF8Str)] string playerContextJson,
-            UIntPtr playerContextLen,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string authJson,
+            UIntPtr authJsonLen,
             out MusterBoxString outSessionId
         );
 
@@ -107,5 +105,41 @@ namespace MusterBox.Native
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr musterbox_protocol_version();
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern MusterBoxFfiStatus musterbox_refresh_session(
+            IntPtr handle,
+            out MusterBoxBuffer outJson
+        );
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern MusterBoxFfiStatus musterbox_get_session_status(
+            IntPtr handle,
+            out MusterBoxBuffer outJson
+        );
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern MusterBoxFfiStatus musterbox_purchase_request(
+            IntPtr handle,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string requestJson,
+            UIntPtr requestJsonLen,
+            out MusterBoxBuffer outJson
+        );
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern MusterBoxFfiStatus musterbox_purchase_verify(
+            IntPtr handle,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string verifyJson,
+            UIntPtr verifyJsonLen,
+            out MusterBoxBuffer outJson
+        );
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern MusterBoxFfiStatus musterbox_purchase_report(
+            IntPtr handle,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string reportJson,
+            UIntPtr reportJsonLen,
+            out MusterBoxBuffer outJson
+        );
     }
 }

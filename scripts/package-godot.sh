@@ -85,12 +85,20 @@ PLACEHOLDERS=0
 for entry in "${GODOT_LIBS[@]}"; do
     IFS='|' read -r platform build triple layout <<< "$entry"
 
-    # Locate the real FFI artifact.
+    # Locate the real FFI artifact. Release pipelines only ship optimized
+    # binaries, so a missing <debug> slot falls back to the release library for
+    # the same target (audited below with a warning).
     SRC=""
     if [ -f "$NATIVE_DIR/$triple/$(basename "$(ffi_artifact "$triple" "$build")")" ]; then
         SRC="$NATIVE_DIR/$triple/$(basename "$(ffi_artifact "$triple" "$build")")"
     elif [ -f "$(ffi_artifact "$triple" "$build")" ]; then
         SRC="$(ffi_artifact "$triple" "$build")"
+    elif [ "$build" = "debug" ] && [ -f "$NATIVE_DIR/$triple/$(basename "$(ffi_artifact "$triple" "release")")" ]; then
+        SRC="$NATIVE_DIR/$triple/$(basename "$(ffi_artifact "$triple" "release")")"
+        echo -e "  ${YELLOW}note${NC}: no debug FFI library for $triple; using release binary for debug slot"
+    elif [ "$build" = "debug" ] && [ -f "$(ffi_artifact "$triple" "release")" ]; then
+        SRC="$(ffi_artifact "$triple" "release")"
+        echo -e "  ${YELLOW}note${NC}: no debug FFI library for $triple; using release binary for debug slot"
     fi
 
     case "$platform" in
@@ -158,10 +166,15 @@ elif [ "$MISSING" -ne 0 ] || [ "$PLACEHOLDERS" -ne 0 ]; then
 fi
 
 # Create the addon .zip (entries rooted at addons/).
+OUTPUT_DIR="$OUTPUT_DIR/godot"
+mkdir -p "$OUTPUT_DIR"
 OUTPUT_FILE="$OUTPUT_DIR/musterbox-godot-$VERSION.zip"
+# Normalize mtimes + -X so the zip is byte-reproducible (see package-bevy.sh).
+find "$STAGE" -exec touch -h -t 202601010000 {} +
 (
     cd "$STAGE"
-    zip -qr "$OUTPUT_FILE" addons/
+    find addons -type f -o -type d | grep -v '/\.DS_Store' | LC_ALL=C sort \
+        | COPYFILE_DISABLE=1 zip -qX "$OUTPUT_FILE" -@
 )
 
 echo

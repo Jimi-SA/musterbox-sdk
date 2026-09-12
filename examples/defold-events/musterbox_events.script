@@ -1,0 +1,60 @@
+-- musterbox_events.script — MusterBox Defold events sample.
+--
+-- Copy into a Defold project together with the adapter (see
+-- docs/defold/INSTALL.md), attach to a game object, and run. Demonstrates the
+-- on/off callback registry and the per-frame event drain. Event payloads are
+-- passed through verbatim from the certified SDK — no interpretation here.
+
+local musterbox = require("musterbox")
+
+local count = 0
+
+local function on_any(event)
+    count = count + 1
+    print("[MusterBoxEvents] #" .. count .. " type=" .. tostring(event.type)
+          .. " at " .. tostring(event.timestamp_ms))
+    if type(event.payload) == "table" then
+        for k, v in pairs(event.payload) do
+            print("[MusterBoxEvents]   " .. tostring(k) .. "=" .. tostring(v))
+        end
+    end
+end
+
+local function on_player_level_up(event)
+    print("[MusterBoxEvents] player reached level "
+          .. tostring(event.payload and event.payload.level))
+end
+
+function init(self)
+    local ok, err = musterbox.create({
+        schema_version = 1,
+        game = { game_id = "your-game-id" },
+    })
+    if not ok then
+        print("[MusterBoxEvents] create failed: " .. tostring(err))
+        return
+    end
+    musterbox.start()
+
+    -- Register (and later remove) callbacks for specific SDK event tags.
+    musterbox.on("player-level-up", on_player_level_up)
+    local cb = function(event) on_any(event) end
+    musterbox.on("player-level-up", cb)
+    musterbox.off("player-level-up", on_player_level_up)
+
+    -- Queue a few events; they surface through the per-frame drain.
+    musterbox.submit_event("player-level-up", { level = 2 })
+    musterbox.submit_event("mission.completed", { mission_id = "m01" })
+    musterbox.submit_event("game.checkpoint", { x = 10, y = 20 })
+end
+
+function update(self, dt)
+    -- Native builds drain automatically via the dmExtension::Update hook;
+    -- explicit calls keep the sample correct on HTML5 too.
+    musterbox.poll_and_dispatch()
+end
+
+function final(self)
+    musterbox.shutdown(0)
+    musterbox.destroy()
+end

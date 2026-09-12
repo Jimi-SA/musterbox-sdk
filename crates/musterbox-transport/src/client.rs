@@ -116,6 +116,133 @@ impl ControlPlaneClient {
         correlation_id: Option<CorrelationId>,
     ) -> Result<ValidatedProtocolMessage, TransportError> {
         let correlation_id = correlation_id.unwrap_or_default();
+        self.run_with_retry(
+            method.clone(),
+            path,
+            idempotent,
+            cancel,
+            correlation_id,
+            move |url, idempotency_key, cid| {
+                let method = method.clone();
+                async move {
+                    self.execute_single(method, &url, body, idempotency_key, cid)
+                        .await
+                }
+            },
+        )
+        .await
+    }
+
+    /// Perform a `GET` against a control-plane path with no request body.
+    ///
+    /// Convenience over [`Self::send_request`] so callers do not need to name
+    /// an HTTP client dependency themselves (the SDK core owns all networking).
+    pub async fn get(
+        &self,
+        path: &str,
+        cancel: Option<CancellationToken>,
+        correlation_id: Option<CorrelationId>,
+    ) -> Result<ValidatedProtocolMessage, TransportError> {
+        self.send_request(
+            reqwest::Method::GET,
+            path,
+            None::<&serde_json::Value>,
+            false,
+            cancel,
+            correlation_id,
+        )
+        .await
+    }
+
+    /// Perform a raw JSON `POST` to a control-plane path.
+    ///
+    /// Unlike [`Self::send_request`], the response is returned as a raw JSON
+    /// value instead of being validated against the protocol envelope. This is
+    /// used by the authentication client, which talks to backend services that
+    /// return plain JSON (e.g. `{ "access_token": "...", ... }`).
+    ///
+    /// `extra_headers` are applied to every attempt and may be used to send
+    /// device metadata or bearer tokens (e.g. refresh/logout).
+    pub async fn post_raw_json(
+        &self,
+        path: &str,
+        body: &serde_json::Value,
+        extra_headers: &[(&str, &str)],
+        idempotent: bool,
+        cancel: Option<CancellationToken>,
+        correlation_id: Option<CorrelationId>,
+    ) -> Result<serde_json::Value, TransportError> {
+        let correlation_id = correlation_id.unwrap_or_default();
+        let headers: Vec<(String, String)> = extra_headers
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        self.run_with_retry(
+            reqwest::Method::POST,
+            path,
+            idempotent,
+            cancel,
+            correlation_id,
+            move |url, idempotency_key, cid| {
+                let headers = headers.clone();
+                async move {
+                    self.execute_single_raw_json(&url, body, &headers, idempotency_key, cid)
+                        .await
+                }
+            },
+        )
+        .await
+    }
+
+    /// Perform a raw JSON `POST` to a control-plane path and return the raw
+    /// HTTP status plus the parsed response body for both success and error
+    /// statuses.
+    ///
+    /// Unlike [`Self::post_raw_json`] this never retries and never turns an
+    /// HTTP error status into an error result — the caller owns the status
+    /// semantics. It exists for backend surfaces with one-time-use or
+    /// audit-style semantics (secure-purchase PIN verify, security-event
+    /// reporting) where retrying is wrong. Transport-level failures (connect,
+    /// timeout) still surface as `Err`.
+    pub async fn post_raw_json_raw_response(
+        &self,
+        path: &str,
+        body: &serde_json::Value,
+        extra_headers: &[(&str, &str)],
+        correlation_id: Option<CorrelationId>,
+    ) -> Result<(reqwest::StatusCode, serde_json::Value), TransportError> {
+        let correlation_id = correlation_id.unwrap_or_default();
+        let headers: Vec<(String, String)> = extra_headers
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        let url = self.inner.resolver.resolve_control_plane_url(path)?;
+        let (status, response_bytes, _response_headers) = self
+            .send_raw_json_once(&url, body, &headers, None, correlation_id)
+            .await?;
+        let json = if response_bytes.is_empty() {
+            serde_json::Value::Null
+        } else {
+            serde_json::from_slice(&response_bytes).unwrap_or_else(|_| {
+                serde_json::Value::String(String::from_utf8_lossy(&response_bytes).into_owned())
+            })
+        };
+        Ok((status, json))
+    }
+
+    async fn run_with_retry<T, F, Fut>(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        idempotent: bool,
+        cancel: Option<CancellationToken>,
+        correlation_id: CorrelationId,
+        attempt: F,
+    ) -> Result<T, TransportError>
+    where
+        F: Fn(String, Option<IdempotencyKey>, CorrelationId) -> Fut,
+        Fut: std::future::Future<Output = Result<T, TransportError>>,
+    {
         let url = self.inner.resolver.resolve_control_plane_url(path)?;
 
         let idempotency_key = if idempotent {
@@ -155,9 +282,7 @@ impl ControlPlaneClient {
                 "sending request"
             );
 
-            let result = self
-                .execute_single(method.clone(), &url, body, idempotency_key, correlation_id)
-                .await;
+            let result = attempt(url.clone(), idempotency_key, correlation_id).await;
 
             match result {
                 Ok(response) => {
@@ -165,7 +290,6 @@ impl ControlPlaneClient {
                         correlation_id = %correlation_id,
                         method = %method,
                         path = %path,
-                        category = %response.category(),
                         "request succeeded"
                     );
                     return Ok(response);
@@ -207,6 +331,96 @@ impl ControlPlaneClient {
                 }
             }
         }
+    }
+
+    async fn execute_single_raw_json(
+        &self,
+        url: &str,
+        body: &serde_json::Value,
+        extra_headers: &[(String, String)],
+        idempotency_key: Option<IdempotencyKey>,
+        correlation_id: CorrelationId,
+    ) -> Result<serde_json::Value, TransportError> {
+        let (status, response_bytes, response_headers) = self
+            .send_raw_json_once(url, body, extra_headers, idempotency_key, correlation_id)
+            .await?;
+
+        if status.is_success() {
+            let json: serde_json::Value = serde_json::from_slice(&response_bytes).map_err(|e| {
+                TransportError::new(
+                    TransportErrorCode::InvalidResponseFormat,
+                    format!("response is not valid JSON: {}", e),
+                )
+                .with_correlation(correlation_id.into_uuid())
+            })?;
+            Ok(json)
+        } else {
+            let retryability = status_retryability(status, &response_headers);
+            let error = make_status_error(status, &response_bytes, retryability);
+            Err(error.with_correlation(correlation_id.into_uuid()))
+        }
+    }
+
+    /// Shared single-shot raw JSON POST. Sends one request and returns the
+    /// raw HTTP status, response bytes and response headers; transport-level
+    /// failures (connect, timeout) surface as `Err`. HTTP error statuses are
+    /// deliberately *not* converted to `Err` here so callers can choose how
+    /// to interpret them.
+    async fn send_raw_json_once(
+        &self,
+        url: &str,
+        body: &serde_json::Value,
+        extra_headers: &[(String, String)],
+        idempotency_key: Option<IdempotencyKey>,
+        correlation_id: CorrelationId,
+    ) -> Result<(reqwest::StatusCode, Vec<u8>, reqwest::header::HeaderMap), TransportError> {
+        let mut req = self.inner.http.request(reqwest::Method::POST, url);
+
+        req = req.header("Correlation-Id", correlation_id.to_string());
+
+        if let Some(key) = idempotency_key {
+            req = req.header("Idempotency-Key", key.to_string());
+        }
+
+        for (name, value) in extra_headers {
+            req = req.header(name.as_str(), value.as_str());
+        }
+
+        let redacted = redact::redact_json_body(body);
+        tracing::debug!(
+            correlation_id = %correlation_id,
+            body = %serde_json::to_string(&redacted).unwrap_or_default(),
+            "raw json request body"
+        );
+        req = req.json(body);
+
+        let response = req
+            .send()
+            .await
+            .map_err(|e| TransportError::from(e).with_correlation(correlation_id.into_uuid()))?;
+
+        let status = response.status();
+        let response_headers = response.headers().clone();
+        let response_bytes = response.bytes().await.map_err(|e| {
+            TransportError::new(
+                TransportErrorCode::ConnectionFailed,
+                format!("failed to read response body: {}", e),
+            )
+            .with_correlation(correlation_id.into_uuid())
+        })?;
+
+        for (name, value) in &response_headers {
+            let safe_value =
+                redact::redact_header_value(name.as_str(), value.to_str().unwrap_or(""));
+            tracing::debug!(
+                correlation_id = %correlation_id,
+                header = %name.as_str(),
+                value = %safe_value,
+                "response header"
+            );
+        }
+
+        Ok((status, response_bytes.to_vec(), response_headers))
     }
 
     async fn execute_single(

@@ -34,20 +34,29 @@ These rules prevent the SDK from becoming coupled to backend implementation deta
 
 ## Current Status
 
-Until an explicit integration contract exists:
+The SDK has an explicit, independently designed integration contract:
 
-- All protocol types are placeholders or minimal definitions
-- No endpoint paths are defined
-- No authentication payloads are invented
-- No backend DTOs are mirrored
-- Backend controller structure is not referenced
+- The protocol is defined in the `musterbox-protocol` crate with a real
+  registry of message kinds, versioned as `1.0`
+  (`CURRENT_PROTOCOL_VERSION`), an envelope size limit, and a schema
+  (`musterbox protocol schema`).
+- Wire format and message contracts are documented under `docs/protocol/`.
+- The SDK defines its own types; no backend DTOs, Prisma models, database
+  table names, controller names, or backend folder structure are mirrored.
+- Compatibility is verified through the contract suite
+  (`musterbox testkit run-contracts`) and the certification gate
+  (`musterbox certify`), not assumed.
+- No endpoint paths or auth payloads are hard-coded against backend
+  internals; the SDK talks to the backend through its own negotiated,
+  versioned protocol.
 
 ## Future Process
 
-When backend integration begins:
+When the backend contract evolves:
 
-1. An integration contract is drafted and reviewed
-2. Protocol versions are bumped accordingly
-3. SDK types are updated to match the contract
-4. Integration tests validate compliance
-5. Both SDK and backend maintain independent versioning
+1. Protocol changes are drafted, reviewed, and versioned in
+   `musterbox-protocol` (`docs/protocol/PROTOCOL_VERSIONING.md`).
+2. The SDK maintains independent versioning; compatibility is negotiated
+   and tested (see `docs/compatibility/`).
+3. SDK types are updated only where the versioned contract requires it.
+4. The contract suite and certification gate validate compliance.

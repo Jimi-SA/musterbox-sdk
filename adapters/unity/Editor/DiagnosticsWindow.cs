@@ -60,7 +60,7 @@ namespace MusterBox.Editor
             _isRefreshing = true;
             _diagnosticsJson = "{\n" +
                 "  \"sdk_version\": \"1.0.0\",\n" +
-                "  \"abi_version\": \"1.0.0\",\n" +
+                "  \"abi_version\": \"1.2.0\",\n" +
                 "  \"protocol_version\": \"1.0\",\n" +
                 "  \"platform\": \"" + Application.platform + "\",\n" +
                 "  \"unity_version\": \"" + Application.unityVersion + "\",\n" +

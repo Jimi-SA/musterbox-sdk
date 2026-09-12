@@ -6,7 +6,6 @@
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Error for invalid timestamps.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,11 +48,8 @@ impl ProtocolTimestamp {
     /// Create from system time (current UTC time).
     #[must_use]
     pub fn now() -> Self {
-        let duration = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
         Self {
-            millis: duration.as_millis() as i64,
+            millis: musterbox_time::now_ms() as i64,
         }
     }
 

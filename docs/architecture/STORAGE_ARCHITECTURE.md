@@ -19,25 +19,30 @@ All backends implement the `EventJournal` trait:
 ┌─────────────────────────────────────────────────────┐
 │                  EventJournal                        │
 ├─────────────────────────────────────────────────────┤
-│ + append(event)         → EventId                   │
-│ + claim(batch_size)     → Vec<Lease>                │
-│ + acknowledge(event_id) → Result<()>                │
-│ + reject(event_id)      → Result<()>                │
-│ + dead_letter(event_id) → Result<()>                │
-│ + discard(event_id)     → Result<()>                │
-│ + retention(policy)     → RetentionReport           │
-│ + compact()             → CompactionReport          │
-│ + health()              → JournalHealth             │
-│ + schema_version()      → SchemaVersion             │
+│ + append(message_id, envelope, fingerprints, …)     │
+│ + append_batch(requests)   → Vec<StoredEvent>       │
+│ + claim_pending(request)   → ClaimedBatch           │
+│ + acknowledge(request)     → Result<()>             │
+│ + reject(request)          → Result<()>             │
+│ + release_claim(request)   → Result<()>             │
+│ + dead_letter(id, code, msg, now_ms) → Result<()>   │
+│ + discard(id, now_ms)      → Result<()>             │
+│ + recover_expired_claims() → RecoveryReport         │
+│ + run_retention(age, count) → RetentionReport       │
+│ + compact(now_ms, dry_run) → CompactionReport       │
+│ + health()                 → StorageHealth          │
+│ + diagnostics()            → StorageDiagnostics     │
+│ + quota_status()           → QuotaStatus            │
+│ + close()                  → Result<()>             │
 └─────────────────────────────────────────────────────┘
 ```
 
 Two implementations ship with the SDK:
 
-| Backend        | Feature Flag         | Persistence | Use Case                    |
-|----------------|----------------------|-------------|-----------------------------|
-| `MemoryJournal`| `storage-memory`     | Ephemeral   | Tests, sandboxing, dev      |
-| `SqliteJournal`| `storage-sqlite`     | Durable     | Production, device storage  |
+| Backend             | Feature Flag | Persistence | Use Case                   |
+|---------------------|--------------|-------------|----------------------------|
+| `MemoryEventJournal`| `memory`     | Ephemeral   | Tests, sandboxing, dev     |
+| `SqliteEventJournal`| `sqlite`     | Durable     | Production, device storage |
 
 ## Data Flow
 
@@ -74,33 +79,32 @@ Two implementations ship with the SDK:
 
 1. **Producer** creates a message through the SDK API.
 2. **Runtime** serializes the message to canonical envelope bytes and records
-   metadata (event kind, timestamp, conversation ID, fingerprint).
+   metadata (session, game, sequence number, fingerprints).
 3. **Runtime** calls `append()` on the active `EventJournal`.
-4. Backend assigns an `EventId` and stores the record with state `PENDING`.
-5. A transport worker (when present) calls `claim()` to lease a batch of
-   `PENDING` events for delivery.
+4. Backend assigns a `storage_id` and stores the record with state `PENDING`.
+5. A transport worker (when present) calls `claim_pending(ClaimRequest)` to
+   lease a batch of `PENDING` events for delivery.
 6. On successful delivery, the worker calls `acknowledge()`.
 7. On permanent failure, the worker calls `reject()` or `dead_letter()`.
-8. On retriable failure, the worker drops the lease; expired claims are
-   automatically reclaimed during recovery.
+8. On retriable failure, the worker releases the claim; expired leases are
+   reclaimed by an explicit `recover_expired_claims()` call.
 
 ## Feature Flags
 
 ```toml
 [features]
-default = ["storage-sqlite"]
+default = ["sqlite"]
 
-storage-memory = []       # Enables MemoryJournal
-storage-sqlite = ["dep:rusqlite", "dep:tokio"]  # Enables SqliteJournal
-storage-retain = []       # Enables retention and compaction commands
-storage-recover = []      # Enables crash recovery at startup
+sqlite = ["dep:rusqlite"]      # Enables SqliteEventJournal
+memory = []                    # Enables MemoryEventJournal
+storage-test-hooks = []        # Test-only hooks
 ```
 
-At least one storage backend feature must be enabled. The runtime selects the
-backend based on the highest-priority feature available:
+At least one backend feature must be enabled. The runtime selects the backend
+based on the highest-priority feature available:
 
 ```
-storage-sqlite > storage-memory
+sqlite > memory
 ```
 
 If no backend feature is enabled, the crate fails to compile.
@@ -108,25 +112,21 @@ If no backend feature is enabled, the crate fails to compile.
 ## Dependency Graph
 
 ```
-┌─────────────────────────────────────────────┐
-│                crate: musterbox-sdk          │
-│                                              │
-│  ┌──────────┐   ┌──────────────────────┐    │
-│  │ envelope  │──▶│   storage (this)     │    │
-│  └──────────┘   └──────┬───────────────┘    │
-│                        │                    │
-│              ┌─────────┴─────────┐          │
-│              ▼                   ▼          │
-│     ┌──────────────┐  ┌───────────────┐    │
-│     │ storage-memory│  │ storage-sqlite│    │
-│     └──────────────┘  └───────┬───────┘    │
-│                               │             │
-│                    ┌──────────┴──────────┐  │
-│                    ▼                     ▼  │
-│               ┌─────────┐  ┌──────────┐    │
-│               │rusqlite  │  │  tokio   │    │
-│               └─────────┘  └──────────┘    │
-└─────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────┐
+│                crate: musterbox-storage              │
+│                                                      │
+│  ┌─────────────┐   ┌─────────────────────────┐      │
+│  │  protocol   │──▶│  EventJournal trait     │      │
+│  │  (canonical)│   └──────┬──────────────┐   │      │
+│  └─────────────┘          │              │   │      │
+│                    ┌──────▼─────┐  ┌─────▼──────┐  │
+│                    │ memory     │  │ sqlite     │  │
+│                    │ (mem)      │  │ (rusqlite) │  │
+│                    └────────────┘  └─────┬──────┘  │
+│                                          │         │
+└──────────────────────────────────────────┼─────────┘
+                                           ▼
+                                     SQLite (SQLCipher-capable)
 ```
 
 ## Key Design Constraints
@@ -144,19 +144,13 @@ If no backend feature is enabled, the crate fails to compile.
 ## File Map
 
 ```
-src/storage/
-├── mod.rs              # Re-exports, feature gates
-├── journal.rs          # EventJournal trait definition
-├── event.rs            # EventId, EventState, EventRecord
-├── lease.rs            # Lease type for claim/acknowledge
-├── memory.rs           # MemoryJournal (feature: storage-memory)
-├── sqlite/
-│   ├── mod.rs          # SqliteJournal constructor, feature gate
-│   ├── schema.rs       # CREATE TABLE, indexes
-│   ├── migrate.rs      # Schema versioning and migrations
-│   └── queries.rs      # Prepared statements
-├── retention.rs        # RetentionPolicy, RetentionReport
-├── compact.rs          # Compaction logic
-├── health.rs           # JournalHealth, corruption detection
-└── error.rs            # MBX-STORAGE error codes
+crates/musterbox-storage/src/
+├── lib.rs             # Crate root, STORAGE_SCHEMA_VERSION
+├── journal.rs         # EventJournal trait, request/response types
+├── model.rs           # StoredEvent, state machine, StorageConfig, reports
+├── transition.rs      # State transition validation
+├── retry.rs           # Retry/dead-letter budget helpers
+├── memory.rs          # MemoryEventJournal (feature: memory)
+├── sqlite.rs          # SqliteEventJournal (feature: sqlite)
+└── error.rs           # MBX-STORAGE error codes
 ```

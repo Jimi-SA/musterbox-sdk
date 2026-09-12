@@ -28,25 +28,43 @@ interface to the runtime and application code.
 We define an `EventJournal` trait as the core storage abstraction. Two
 implementations ship with the SDK:
 
-1. **`MemoryJournal`** — In-memory storage for testing and development.
-2. **`SqliteJournal`** — SQLite-backed durable storage for production.
+1. **`MemoryEventJournal`** — In-memory storage for testing and development.
+2. **`SqliteEventJournal`** — SQLite-backed durable storage for production.
 
-Both implementations satisfy the same trait interface. The runtime selects the
-backend based on feature flags and configuration, not compile-time coupling.
+Both implementations satisfy the same trait interface. The caller selects the
+backend at construction time; there is no compile-time coupling to a single
+backend.
 
 ```rust
-#[async_trait]
 pub trait EventJournal: Send + Sync {
-    async fn append(&self, request: AppendRequest) -> Result<EventId, StorageError>;
-    async fn claim(&self, request: ClaimRequest) -> Result<Vec<Lease>, StorageError>;
-    async fn acknowledge(&self, event_id: EventId) -> Result<(), StorageError>;
-    async fn reject(&self, event_id: EventId, reason: RejectionReason) -> Result<(), StorageError>;
-    async fn dead_letter(&self, event_id: EventId, reason: DeadLetterReason) -> Result<(), StorageError>;
-    async fn discard(&self, event_id: EventId) -> Result<(), StorageError>;
-    async fn retention(&self, policy: RetentionPolicy) -> Result<RetentionReport, StorageError>;
-    async fn compact(&self) -> Result<CompactionReport, StorageError>;
-    async fn health(&self) -> Result<JournalHealth, StorageError>;
-    fn schema_version(&self) -> SchemaVersion;
+    fn append(
+        &self, message_id: &str, canonical_envelope: &[u8],
+        content_fingerprint: &str, envelope_fingerprint: &str,
+        session_id: Option<&str>, game_id: Option<&str>,
+        sequence_number: Option<u64>, sequence_scope: Option<&str>,
+        now_ms: u64,
+    ) -> Result<StoredEvent, StorageError>;
+    fn append_batch(&self, batch: Vec<AppendRequest>, now_ms: u64)
+        -> Result<Vec<StoredEvent>, StorageError>;
+    fn claim_pending(&self, request: ClaimRequest) -> Result<ClaimedBatch, StorageError>;
+    fn acknowledge(&self, request: AcknowledgeRequest) -> Result<(), StorageError>;
+    fn reject(&self, request: RejectRequest) -> Result<(), StorageError>;
+    fn release_claim(&self, request: ReleaseClaimRequest) -> Result<(), StorageError>;
+    fn recover_expired_claims(&self, now_ms: u64) -> Result<RecoveryReport, StorageError>;
+    fn dead_letter(&self, storage_id: StorageEventId, error_code: &str,
+                    error_message: &str, now_ms: u64) -> Result<(), StorageError>;
+    fn discard(&self, storage_id: StorageEventId, now_ms: u64) -> Result<(), StorageError>;
+    fn requeue_dead_letter(&self, storage_id: StorageEventId, reason: &str,
+                           operator: &str, now_ms: u64) -> Result<(), StorageError>;
+    fn get_event(&self, storage_id: StorageEventId) -> Result<Option<StoredEvent>, StorageError>;
+    fn get_event_by_message_id(&self, message_id: &str) -> Result<Option<StoredEvent>, StorageError>;
+    fn run_retention(&self, now_ms: u64, max_age_ms: Option<u64>, max_count: Option<u64>)
+        -> Result<RetentionReport, StorageError>;
+    fn compact(&self, now_ms: u64, dry_run: bool) -> Result<CompactionReport, StorageError>;
+    fn health(&self) -> Result<StorageHealth, StorageError>;
+    fn diagnostics(&self) -> Result<StorageDiagnostics, StorageError>;
+    fn quota_status(&self) -> Result<QuotaStatus, StorageError>;
+    fn close(&self) -> Result<(), StorageError>;
 }
 ```
 
@@ -54,17 +72,18 @@ Backend selection is controlled by Cargo features:
 
 ```toml
 [features]
-default = ["storage-sqlite"]
-storage-memory = []
-storage-sqlite = ["dep:rusqlite", "dep:tokio"]
+default = ["sqlite"]
+sqlite = ["dep:rusqlite"]   # Enables SqliteEventJournal
+memory = []                 # Enables MemoryEventJournal
+storage-test-hooks = []
 ```
 
 ## Consequences
 
 ### Positive
 
-- **Testability**: `MemoryJournal` enables fast, deterministic tests without
-  disk I/O, file cleanup, or flaky filesystem behavior.
+- **Testability**: `MemoryEventJournal` enables fast, deterministic tests
+  without disk I/O, file cleanup, or flaky filesystem behavior.
 - **Platform flexibility**: Different backends can target different platforms
   (embedded, desktop, cloud) without changing application code.
 - **Future extensibility**: Third-party backends (RocksDB, PostgreSQL, S3)
@@ -76,8 +95,9 @@ storage-sqlite = ["dep:rusqlite", "dep:tokio"]
 
 ### Negative
 
-- **Trait abstraction overhead**: The trait must be object-safe and async,
-  requiring `#[async_trait]` or equivalent boxing.
+- **Trait abstraction overhead**: The trait must be object-safe, keeping
+  operations synchronous and bounded — no async/`#[async_trait]` indirection
+  in the journal hot path.
 - **Feature flag complexity**: Multiple feature combinations need testing.
   At minimum, each backend must be tested independently.
 - **Interface constraints**: The trait must be general enough to accommodate

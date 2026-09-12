@@ -57,8 +57,7 @@ func _on_status_pressed():
     _update_status()
 
 func _on_authenticate_pressed():
-    var ctx = {"player_id": "demo-player-1", "display_name": "Demo Player"}
-    var result = MusterBox.authenticate("demo-game", ctx)
+    var result = MusterBox.authenticate("demo@example.com", "demo-password")
     _log("Authenticate result: %d" % result)
 
 func _update_status():

@@ -65,37 +65,48 @@ Client                     Server
 ### Resume Token Format
 
 ```rust
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResumeToken {
-    /// Unique session ID (UUIDv7).
+    /// Unique token identifier (UUIDv4).
+    pub token_id: Uuid,
+    /// Unique session ID (UUIDv4).
     pub session_id: Uuid,
-    /// Server-assigned sequence number at connection time.
-    pub sequence: u64,
-    /// Token expiry (server-configurable, typically 5 minutes).
-    pub expires_at: DateTime<Utc>,
-    /// Scope of the session (channels, topics, etc.).
-    pub scope: SessionScope,
+    /// Issuance time in ms since epoch.
+    pub issued_at_ms: u64,
+    /// Expiry time in ms since epoch.
+    pub expires_at_ms: u64,
+    /// Last inbound sequence number at connection time.
+    pub last_inbound_seq: u64,
+    /// Last outbound sequence number at connection time.
+    pub last_outbound_seq: u64,
+    /// Server signature over the token bytes.
+    pub signature: Vec<u8>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-pub struct SignedResumeToken {
-    /// JSON-serialized ResumeToken.
-    pub payload: String,
-    /// Ed25519 signature of payload bytes.
-    pub signature: Vec<u8>,
+#[derive(Debug, Clone, Default)]
+pub struct ResumeState {
+    pub token: Option<ResumeToken>,
+    pub last_inbound_seq: u64,
+    pub last_outbound_seq: u64,
+    pub resume_attempts: u32,
 }
 ```
 
+Helpers: `is_expired()`, `ttl_ms()`, and the `ResumeState` methods
+(`record_sequence`, `set_token`, `clear_token`, `has_valid_token`,
+`increment_attempt`, `reset_attempts`) live in
+`musterbox_event_plane::resume`.
+
 ### Client-Side Behavior
 
-1. **On successful CONNECT**: Store the `SignedResumeToken` in memory.
+1. **On successful CONNECT**: Store the `ResumeToken` in memory.
 2. **On disconnect**: Retain the resume token. Do not clear it.
 3. **On RECONNECT**: Present the stored resume token alongside the auth token.
 4. **On successful RECONNECT**: Replace the old resume token with the new one.
 5. **On RECONNECT rejection**: Fall back to a full CONNECT. Clear the resume
    token. The server responds with all missed messages since the last
    acknowledged sequence.
-6. **Token expiry**: If `expires_at` is in the past, treat the token as
+6. **Token expiry**: If `expires_at_ms` is in the past, treat the token as
    invalid and fall back to CONNECT.
 
 ### Server-Side Behavior

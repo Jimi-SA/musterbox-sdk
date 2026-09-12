@@ -1,0 +1,88 @@
+-- musterbox_basic.script — MusterBox Defold basic lifecycle sample.
+--
+-- Copy into a Defold project together with the extension (adapters/defold)
+-- and lua/musterbox.lua (see docs/defold/INSTALL.md), attach to a game object,
+-- and run. Demonstrates: create -> start -> authenticate -> submit_event ->
+-- per-frame drain -> logout -> shutdown -> destroy.
+--
+-- No business logic lives here; this only drives the adapter surface.
+
+local musterbox = require("musterbox")
+
+local function on_sdk_started(event)
+    print("[MusterBoxBasic] sdk-started")
+end
+
+local function on_authenticated(event)
+    print("[MusterBoxBasic] authenticated: " .. tostring(event.payload.session_id))
+end
+
+local function on_auth_failed(event)
+    print("[MusterBoxBasic] authentication failed: " .. tostring(event.payload.error))
+end
+
+function init(self)
+    local config = {
+        schema_version = 1,
+        game = { game_id = "your-game-id" },
+    }
+    -- Developer tooling: validate the certified config shape before create.
+    -- validate_config makes no SDK calls, so it is safe to run first.
+    if musterbox.validate_config(config) ~= true then
+        print("[MusterBoxBasic] config rejected by validate_config")
+        return
+    end
+    local abi = musterbox.check_abi_compatibility()
+    if abi and abi.web ~= true and abi.compatible ~= true then
+        print("[MusterBoxBasic] ABI warning: " .. tostring(abi.message))
+    end
+    local ok, err = musterbox.create(config)
+    if not ok then
+        print("[MusterBoxBasic] create failed: " .. tostring(err))
+        return
+    end
+    musterbox.on("sdk-started", on_sdk_started)
+    musterbox.on("authenticated", on_authenticated)
+    musterbox.on("auth-failed", on_auth_failed)
+
+    local ok_start, err_start = musterbox.start()
+    if not ok_start then
+        print("[MusterBoxBasic] start failed: " .. tostring(err_start))
+        return
+    end
+
+    local session_id, auth_err = musterbox.authenticate("player-1", "password")
+    if auth_err then
+        -- Offline: the SDK rejects; the sample logs and continues.
+        print("[MusterBoxBasic] authenticate rejected (offline): " .. tostring(auth_err))
+    else
+        print("[MusterBoxBasic] session: " .. tostring(session_id))
+    end
+
+    local event_id, submit_err = musterbox.submit_event("game.boot", {
+        build = "1.0.0",
+        frame = 0,
+    })
+    if submit_err then
+        print("[MusterBoxBasic] submit_event failed: " .. tostring(submit_err))
+    else
+        print("[MusterBoxBasic] event queued: " .. tostring(event_id))
+    end
+end
+
+function update(self, dt)
+    -- Native builds drain automatically in the dmExtension::Update hook; the
+    -- explicit call below is harmless and required on HTML5 (drains the event
+    -- queue and the web async outbox together).
+    musterbox.poll_and_dispatch()
+end
+
+function final(self)
+    local ok, err = musterbox.logout()
+    if not ok then
+        print("[MusterBoxBasic] logout failed: " .. tostring(err))
+    end
+    musterbox.shutdown(0)
+    musterbox.destroy()
+    print("[MusterBoxBasic] shut down")
+end

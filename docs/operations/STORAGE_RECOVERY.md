@@ -98,29 +98,20 @@ or manual API calls.
   ┌─────────────────────────────────────────────────┐
   │ Phase 2: Expired Claim Scan                      │
   │                                                   │
-  │ SELECT id FROM events                             │
-  │ WHERE state = 'CLAIMED'                           │
-  │   AND lease_expires < datetime('now');            │
+  │ SELECT storage_id FROM sdk_event_journal          │
+  │ WHERE state = 'claimed'                           │
+  │   AND lease_expires_at IS NOT NULL                │
+  │   AND lease_expires_at < :now_ms;                 │
   │                                                   │
   │ For each expired claim:                           │
-  │   - Check retry_count < max_retry_count           │
-  │   - If yes: SET state = 'PENDING', retry_count++  │
-  │   - If no:  SET state = 'DEAD_LETTER'             │
+  │   - Set state = 'pending'                         │
+  │   - Clear lease_owner and lease_expires_at        │
+  │ All updates happen in a single transaction.       │
   └──────────────────────┬──────────────────────────┘
                          │
                          ▼
   ┌─────────────────────────────────────────────────┐
-  │ Phase 3: Integrity Check (optional)              │
-  │                                                   │
-  │ If verify_on_startup = true:                      │
-  │   - Run fingerprint check on recent events        │
-  │   - Dead-letter any corrupt records               │
-  │   - Report corruption statistics                  │
-  └──────────────────────┬──────────────────────────┘
-                         │
-                         ▼
-  ┌─────────────────────────────────────────────────┐
-  │ Phase 4: Ready                                   │
+  │ Phase 3: Ready                                   │
   │                                                   │
   │ Recovery complete. Resume normal operations.      │
   └─────────────────────────────────────────────────┘
@@ -128,47 +119,37 @@ or manual API calls.
 
 ## Expired Claim Recovery
 
-### SQL Query
+### Underlying Operation
 
-```sql
--- Find expired claims
-SELECT id, retry_count
-FROM events
-WHERE state = 'CLAIMED'
-  AND lease_expires < datetime('now');
+The storage layer exposes `EventJournal::recover_expired_claims(now_ms)`, which
+finds every row in `claimed` state whose lease has expired and reverts it to
+`pending` in a single transaction. Claims whose lease has not yet expired are
+left untouched. Expired claims are always reverted to `pending`; retry budget
+enforcement is a separate dead-letter concern handled by the event pipeline.
 
--- Revert to PENDING (within transaction)
-UPDATE events
-SET state = 'PENDING',
-    retry_count = retry_count + 1,
-    lease_expires = NULL,
-    updated_at = datetime('now')
-WHERE id = :event_id
-  AND state = 'CLAIMED';
+### Recovery Report
 
--- Dead-letter exceeded retries
-UPDATE events
-SET state = 'DEAD_LETTER',
-    updated_at = datetime('now')
-WHERE id = :event_id
-  AND state = 'CLAIMED'
-  AND retry_count >= :max_retry_count;
+`recover_expired_claims` returns a `RecoveryReport`:
+
+| Field              | Description                                    |
+|--------------------|------------------------------------------------|
+| `claims_inspected` | Rows scanned while in `claimed` state          |
+| `claims_recovered` | Rows reverted from `claimed` to `pending`      |
+| `claims_unchanged` | Rows left as-is (lease not expired, etc.)      |
+| `failures`         | Rows that could not be processed               |
 ```
 
 ### Recovery Metrics
 
 ```
   ┌─────────────────────────────────────────────────┐
-  │ Recovery Metrics (reported at startup)           │
+  │ RecoveryReport (returned by recover_expired_claims) │
   ├─────────────────────────────────────────────────┤
   │                                                   │
-  │  expired_claims_found:    7                      │
-  │  claims_reverted:         5                      │
-  │  claims_dead_lettered:    2                      │
-  │  corrupt_records_found:   0                      │
-  │  corrupt_records_fixed:   0                      │
-  │  recovery_duration_ms:    42                     │
-  │  events_available:        342                    │
+  │  claims_inspected:    7                           │
+  │  claims_recovered:    7                           │
+  │  claims_unchanged:    0                           │
+  │  failures:            0                           │
   │                                                   │
   └─────────────────────────────────────────────────┘
 ```
@@ -178,36 +159,33 @@ WHERE id = :event_id
 ### Via CLI
 
 ```bash
-# Dry-run recovery
-musterbox storage recover --dry-run
-
-# Full recovery
-musterbox storage recover
-
 # Recovery with verbose logging
-RUST_LOG=musterbox_sdk::storage=debug musterbox storage recover
+RUST_LOG=musterbox_sdk::storage=debug musterbox storage recover --db ./data/musterbox.db
 
-# Force recovery (skip confirmation)
-musterbox storage recover --force
+# Recovery on the live database path
+musterbox storage recover --db ./data/musterbox.db
 ```
 
 ### Via API
 
 ```rust
-// Automatic recovery (threaded mode)
-runtime.await_ready().await?;
+use std::sync::Arc;
+use musterbox_storage::journal::{EventJournal, SystemClock, StorageClock};
+use musterbox_storage::sqlite::SqliteEventJournal;
+use musterbox_storage::model::StorageConfig;
 
-// Manual recovery (manual mode)
-let report = journal.recover()?;
-println!("Reverted: {}", report.claims_reverted);
-println!("Dead-lettered: {}", report.claims_dead_lettered);
+// Open (or create) the SQLite journal. Recovery runs automatically for
+// expired claims whenever the SDK starts in threaded mode.
+let journal = SqliteEventJournal::open(
+    "./data/musterbox.db",
+    StorageConfig::default(),
+    Arc::new(SystemClock) as Arc<dyn StorageClock>,
+)?;
 
-// Recovery with custom max retries
-let report = journal.recover_with_config(RecoveryConfig {
-    max_retry_count: 10,
-    verify_fingerprints: true,
-    dead_letter_corrupt: true,
-})?;
+// Manual recovery (e.g. after a worker crash in manual mode)
+let report = journal.recover_expired_claims(now_ms)?;
+println!("Recovered: {}", report.claims_recovered);
+println!("Inspected: {}", report.claims_inspected);
 ```
 
 ## Recovery Testing
@@ -223,47 +201,66 @@ let report = journal.recover_with_config(RecoveryConfig {
 ### Recovery Test Harness
 
 ```rust
+use std::sync::Arc;
+use musterbox_storage::journal::{EventJournal, ManualStorageClock, StorageClock};
+use musterbox_storage::sqlite::SqliteEventJournal;
+use musterbox_storage::model::{
+    ClaimRequest, LeaseOwnerId, StorageConfig,
+};
+
 #[test]
 fn test_claim_recovery_after_crash() {
-    let journal = SqliteJournal::open(test_db_path());
+    let clock: Arc<dyn StorageClock> = Arc::new(ManualStorageClock::new(1_000_000));
+    let journal = SqliteEventJournal::open_memory(StorageConfig::default(), clock.clone()).unwrap();
 
     // Append events
     for i in 0..10 {
-        journal.append(test_event(i)).unwrap();
+        let envelope = format!("{{\"seq\":{i}}}").into_bytes();
+        journal
+            .append(&format!("msg-{i}"), &envelope, "fingerprint", "fingerprint",
+                    None, None, Some(i), Some("scope"), clock.now_ms())
+            .unwrap();
     }
 
-    // Claim half
-    let leases = journal.claim(ClaimRequest {
-        batch_size: 5,
-        lease_duration: LeaseDuration::from_secs(1), // short lease
-    }).unwrap();
-    assert_eq!(leases.len(), 5);
+    // Claim half with a short lease
+    let batch = journal
+        .claim_pending(ClaimRequest {
+            owner: LeaseOwnerId("worker-1".into()),
+            maximum_events: 5,
+            maximum_bytes: 1024 * 1024,
+            lease_duration_secs: 1,
+            now_ms: clock.now_ms(),
+        })
+        .unwrap();
+    assert_eq!(batch.events_claimed, 5);
 
-    // Wait for lease to expire
-    thread::sleep(Duration::from_secs(2));
+    // Advance time past the lease expiry
+    clock.advance(2_000);
 
-    // Simulate restart: open fresh connection
-    let journal2 = SqliteJournal::open(test_db_path());
-    let report = journal2.recover().unwrap();
-
-    assert_eq!(report.claims_reverted, 5);
-    assert_eq!(report.claims_dead_lettered, 0);
+    // Simulate restart: recovery reverts the expired claims to pending
+    let report = journal.recover_expired_claims(clock.now_ms()).unwrap();
+    assert_eq!(report.claims_recovered, 5);
 
     // Verify events are PENDING again
-    let pending = journal2.claim(ClaimRequest {
-        batch_size: 10,
-        lease_duration: LeaseDuration::from_secs(30),
-    }).unwrap();
-    assert_eq!(pending.len(), 10);
+    let batch2 = journal
+        .claim_pending(ClaimRequest {
+            owner: LeaseOwnerId("worker-2".into()),
+            maximum_events: 10,
+            maximum_bytes: 1024 * 1024,
+            lease_duration_secs: 30,
+            now_ms: clock.now_ms(),
+        })
+        .unwrap();
+    assert_eq!(batch2.events_claimed, 10);
 }
 ```
 
 ### Recovery Benchmark
 
 ```bash
-# Benchmark recovery of 10,000 expired claims
-musterbox storage fixtures generate --count 10000 --state CLAIMED
-time musterbox storage recover
+# Load 10,000 deterministic test fixture events
+musterbox storage fixtures --db ./bench.db --test-data
+time musterbox storage recover --db ./bench.db
 
 # Expected: < 1 second for 10K claims on modern hardware
 ```
@@ -272,44 +269,17 @@ time musterbox storage recover
 
 | Failure                       | Detection                    | Response                  |
 |-------------------------------|------------------------------|---------------------------|
-| WAL recovery fails            | SQLite error on open         | MBX-STORAGE-042           |
-| Recovery query fails          | SQL error during scan        | MBX-STORAGE-052           |
-| Dead-letter insert fails      | Transaction failure          | Retry, then MBX-STORAGE-052 |
-| Recovery timeout              | Elapsed > recovery_timeout   | Abort, MBX-STORAGE-052    |
-| Database locked during recovery| SQLITE_BUSY                  | Retry with backoff        |
+| WAL recovery fails            | SQLite error on open         | MBX-STORAGE-003 (DatabaseOpenFailure) |
+| Recovery transaction fails    | SQL error during scan/update | MBX-STORAGE-024 (TransactionFailure)  |
+| Database locked during recovery | SQLITE_BUSY                | Retry with backoff        |
 
 ## Configuration
 
-```rust
-pub struct RecoveryConfig {
-    /// Maximum retry count before dead-lettering expired claims
-    pub max_retry_count: u32,
-
-    /// Whether to verify fingerprints during recovery
-    pub verify_fingerprints: bool,
-
-    /// Whether to dead-letter corrupt records during recovery
-    pub dead_letter_corrupt: bool,
-
-    /// Maximum time allowed for recovery before aborting
-    pub timeout: Duration,
-
-    /// Batch size for processing expired claims
-    pub batch_size: usize,
-}
-
-impl Default for RecoveryConfig {
-    fn default() -> Self {
-        Self {
-            max_retry_count: 5,
-            verify_fingerprints: false,
-            dead_letter_corrupt: true,
-            timeout: Duration::from_secs(30),
-            batch_size: 100,
-        }
-    }
-}
-```
+Recovery of expired claims is automatic and requires no configuration. Claim
+lease durations are set per claim request (`ClaimRequest.lease_duration_secs`).
+Retention and dead-letter policy are controlled by the event pipeline; see
+`docs/integration/STORAGE_API_GUIDE.md` and
+`docs/architecture/EVENT_JOURNAL_LIFECYCLE.md`.
 
 ## Operator Checklist
 

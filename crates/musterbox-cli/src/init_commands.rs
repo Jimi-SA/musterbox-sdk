@@ -29,7 +29,7 @@ const SESSION_FILE: &str = "session.json";
 pub enum InitAction {
     /// Interactive project setup
     Init(InitArgs),
-    /// Mock authentication (no real backend)
+    /// Authenticate against the MusterBox backend
     Login(LoginArgs),
     /// Logout and clear local session
     Logout,
@@ -63,6 +63,9 @@ pub struct InitArgs {
 
 #[derive(Args)]
 pub struct LoginArgs {
+    /// Path to configuration file (default: musterbox.toml)
+    #[arg(short, long, default_value = "musterbox.toml")]
+    pub config: PathBuf,
     /// Auth token for non-interactive login
     #[arg(long)]
     pub token: Option<String>,
@@ -334,10 +337,10 @@ pub fn cmd_login(args: &LoginArgs) {
             .with_prompt("Password")
             .interact()
             .unwrap();
-        format!(
-            "mock_token_{}",
-            sha256_simple(&format!("{email}:{password}"))
-        )
+        match backend_login(args, &email, &password) {
+            Some(t) => t,
+            None => return,
+        }
     };
 
     let home = dirs_home();
@@ -347,12 +350,63 @@ pub fn cmd_login(args: &LoginArgs) {
     let session = serde_json::json!({
         "token": token,
         "created_at": chrono_now(),
-        "mock": true
+        "mock": false
     });
     let session_json = serde_json::to_string_pretty(&session).unwrap();
     std::fs::write(&session_path, &session_json).unwrap_or_default();
-    println!("Authentication successful (mock)");
+    println!("Authentication successful");
     println!("Session token stored locally");
+}
+
+fn backend_login(args: &LoginArgs, email: &str, password: &str) -> Option<String> {
+    let contents = match std::fs::read_to_string(&args.config) {
+        Ok(c) => c,
+        Err(e) => {
+            println!(
+                "Error: cannot read config file '{}': {e}",
+                args.config.display()
+            );
+            return None;
+        }
+    };
+    let raw_cfg: musterbox_config::MusterBoxConfig = match toml::from_str(&contents) {
+        Ok(c) => c,
+        Err(e) => {
+            println!("Error: config parse error: {e}");
+            return None;
+        }
+    };
+    let unvalidated = musterbox_sdk::UnvalidatedConfig::new(raw_cfg);
+    let validated = match unvalidated.validate(musterbox_sdk::ValidationMode::Standard) {
+        Ok(v) => v,
+        Err(e) => {
+            println!("Config validation failed:");
+            for d in &e.diagnostics {
+                println!("  {d}");
+            }
+            return None;
+        }
+    };
+    let sdk = match musterbox_sdk::MusterBoxSdk::initialize(validated) {
+        Ok(s) => s,
+        Err(e) => {
+            println!("Error: SDK initialization failed: {e}");
+            return None;
+        }
+    };
+    if let Err(e) = sdk.start() {
+        println!("Error: SDK start failed: {e}");
+        return None;
+    }
+    let result = match sdk.authenticate(email, password) {
+        Ok(success) => Some(success.credentials.session_id.to_string()),
+        Err(e) => {
+            println!("Error: authentication failed: {e}");
+            None
+        }
+    };
+    let _ = sdk.shutdown(musterbox_sdk::ShutdownMode::Graceful);
+    result
 }
 
 pub fn cmd_logout() {
@@ -490,11 +544,4 @@ fn dirs_home() -> PathBuf {
         .or_else(|_| std::env::var("USERPROFILE"))
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("."))
-}
-
-fn sha256_simple(input: &str) -> String {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    input.hash(&mut hasher);
-    format!("{:x}", hasher.finish())
 }

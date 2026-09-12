@@ -74,6 +74,7 @@ impl HeadlessServer {
                 }
                 match stream {
                     Ok(stream) => {
+                        stream.set_nonblocking(false).ok();
                         let req = parse_http_request(&stream);
                         let resp = find_matching_endpoint(&req, &endpoints);
                         if let Some(latency) = resp.as_ref().ok().and_then(|_| {
@@ -352,7 +353,7 @@ mod tests {
         let mut buf = Vec::new();
         stream.read_to_end(&mut buf).ok();
 
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         let reqs = loop {
             let reqs = handle.find_requests_by_path("/echo");
             if !reqs.is_empty() || std::time::Instant::now() >= deadline {

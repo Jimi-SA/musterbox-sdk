@@ -62,6 +62,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash scripts/check-isolation.sh
 
+  boundaries:
+    name: SDK Network Boundary Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/check-sdk-boundaries.sh
+
   cross-platform:
     name: Compile (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -73,3 +80,120 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --workspace
+
+  wasm32:
+    name: WebAssembly (wasm32-unknown-unknown)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Build WASM release binary + JS glue
+        run: bash scripts/build-wasm.sh
+      - name: Verify WASM artifact surface
+        run: bash scripts/check-wasm-artifacts.sh
+
+  javascript:
+    name: JavaScript SDK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Build WASM release binary + JS glue
+        run: bash scripts/build-wasm.sh
+      - run: npm ci
+      - name: Unit tests (JS + TS SDK)
+        run: npm run test --workspaces --if-present
+      - name: TypeScript typecheck
+        run: npm run typecheck --workspaces --if-present
+
+  browser-smoke:
+    name: Browser Smoke (5 web targets)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: "4.7.1"
+          use-dotnet: false
+          export-templates: true
+      - name: Build WASM release binary + JS glue
+        run: bash scripts/build-wasm.sh
+      - run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Prebuild TS/React/Vue example bundles
+        run: npm run build:examples
+      - name: Export Godot HTML5 target
+        run: bash scripts/build-godot-html5.sh
+      - name: Run browser smoke suite
+        run: >-
+          node scripts/browser-smoke.mjs
+          /examples/browser/index.html
+          /examples/browser-ts/index.html
+          /examples/browser-react/index.html
+          /examples/browser-vue/index.html
+          /examples/godot-html5/index.html
+
+  godot-web:
+    name: Godot HTML5 Export
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: "4.7.1"
+          use-dotnet: false
+          export-templates: true
+      - name: Export Web preset + gate artifacts
+        run: bash scripts/build-godot-html5.sh
+
+  # Cocos Creator requires a licensed desktop editor install, so this job only
+  # runs on manual trigger (workflow_dispatch) on a runner that has Cocos
+  # Creator 3.8.x installed (point COCOS_APP at the .app directory).
+  defold:
+    name: Defold Adapter (Lua)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install luajit
+        run: sudo apt-get update && sudo apt-get install -y luajit
+      - name: Run native (LuaJIT) suite
+        run: luajit adapters/defold/tests/run_tests.lua
+      - name: Run HTML5 (stub) suite
+        run: luajit adapters/defold/tests/run_tests.lua --web
+      - name: Run performance regression
+        run: luajit adapters/defold/tests/perf_regression.lua
+      - name: Syntax-check all sample scripts
+        run: |
+          for f in examples/defold-*/musterbox_*.script; do
+            luajit -e "assert(loadfile('$f'))" || { echo "syntax error: $f"; exit 1; }
+          done
+      - name: Run Defold doctor (validate-defold.sh)
+        run: bash scripts/validate-defold.sh
+
+  cocos-web:
+    name: Cocos Creator Web Build
+    runs-on: macos-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build web-desktop preset + gate artifacts
+        run: bash scripts/build-cocos-html5.sh
+        env:
+          COCOS_APP: ${{ secrets.COCOS_APP_PATH }}

@@ -1,0 +1,43 @@
+{
+	"FileVersion": 3,
+	"Version": 1000000,
+	"VersionName": "1.0.0",
+	"FriendlyName": "MusterBox SDK",
+	"Description": "Certified MusterBox SDK adapter for Unreal Engine. Thin, presentation-only relay to the MusterBox runtime (C ABI / wasm). The SDK owns all business logic.",
+	"Category": "Analytics",
+	"CreatedBy": "MusterBox",
+	"CreatedByURL": "https://musterbox.example",
+	"DocsURL": "https://github.com/musterbox-sdk",
+	"MarketplaceURL": "",
+	"SupportURL": "https://github.com/musterbox-sdk",
+	"CanContainContent": true,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "MusterBox",
+			"Type": "Runtime",
+			"LoadingPhase": "Default",
+			"AdditionalDependencies": []
+		},
+		{
+			"Name": "MusterBoxEditor",
+			"Type": "Editor",
+			"LoadingPhase": "PostEngineInit",
+			"AdditionalDependencies": [
+				"UnrealEd"
+			]
+		}
+	],
+	"Plugins": [],
+	"LocalizationTargets": [],
+	"Tags": [
+		"sdk",
+		"analytics",
+		"runtime",
+		"backend"
+	],
+	"EngineVersion": "5.4.0",
+	"MinimumEngineVersion": "5.3.0"
+}

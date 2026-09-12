@@ -143,6 +143,21 @@ pub fn credential_store_type() -> String {
     "in_memory".to_string()
 }
 
+// ── Authentication Defaults ──────────────────────────────────────
+
+/// Whether login requests request a persistent (offline) refresh token.
+#[must_use]
+pub const fn auth_one_click() -> bool {
+    false
+}
+
+/// Clock-skew grace applied when deriving token expiry from JWT `exp`
+/// claims, in milliseconds.
+#[must_use]
+pub const fn auth_clock_skew_grace_ms() -> u64 {
+    30_000
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,5 +204,11 @@ mod tests {
         let pct = token_refresh_threshold_percent();
         assert!(pct > 0 && pct < 100);
         assert!(!credential_store_type().is_empty());
+    }
+
+    #[test]
+    fn auth_defaults_are_valid() {
+        assert!(auth_clock_skew_grace_ms() > 0);
+        assert!(!auth_one_click());
     }
 }

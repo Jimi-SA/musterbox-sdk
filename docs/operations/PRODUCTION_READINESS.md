@@ -40,7 +40,7 @@ cargo audit
 ./scripts/run-certification.sh
 ```
 
-Runs `musterbox certify --suite all --matrix`. Exit `0` requires 52/52
+Runs `musterbox certify --suite all --matrix`. Exit `0` requires 54/54
 tests passed, 0 failed, 0 errored, verdict `PRODUCTION READY`. Timing
 budgets:
 

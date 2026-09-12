@@ -41,6 +41,7 @@ pub mod failure_simulator;
 pub mod fake_server;
 pub mod fixture_generator;
 pub mod headless_server;
+pub mod mock_authenticator;
 pub mod mock_http;
 pub mod mock_websocket;
 pub mod runtime_harness;
@@ -52,6 +53,7 @@ pub use failure_simulator::{FailureAction, FailureCondition, FailureSimulator};
 pub use fake_server::{FakeServer, FakeServerConfig, FakeServerHandle};
 pub use fixture_generator::{ConfigFixture, EventFixture, FixtureGenerator, SessionFixture};
 pub use headless_server::{HeadlessServer, HeadlessServerConfig, HeadlessServerHandle};
+pub use mock_authenticator::MockAuthenticator;
 pub use mock_http::MockHttpTransport;
 pub use mock_websocket::MockWebSocketTransport;
 pub use runtime_harness::{

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title>Cocos Creator</title>
+		<style>
+html, body {
+	margin: 0;
+	padding: 0;
+	background: #000;
+	overflow: hidden;
+}
+
+#GameDiv, #Cocos3dGameContainer, #GameCanvas {
+	width: 100%;
+	height: 100%;
+}
+
+#result {
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	right: 0;
+	height: 180px;
+	overflow: auto;
+	background: #111;
+	color: #0f0;
+	font: 12px/1.4 ui-monospace, Menlo, monospace;
+	white-space: pre;
+	padding: 8px;
+	margin: 0;
+	z-index: 10;
+}
+		</style>
+		<script type="importmap">
+{
+  "imports": {
+    "@musterbox/sdk-js": "/packages/sdk-js/src/index.js",
+    "@musterbox/sdk-wasm": "/packages/sdk-wasm/lib/musterbox_wasm.js"
+  }
+}
+		</script>
+	</head>
+	<body>
+		<div id="GameDiv">
+			<div id="Cocos3dGameContainer">
+				<canvas id="GameCanvas"></canvas>
+			</div>
+		</div>
+
+		<pre id="result">cocos boot…</pre>
+
+		<script type="module">
+import { createMusterBox } from '@musterbox/sdk-js';
+
+let box = null;
+
+// Thin facade consumed by the Cocos adapter (assets/scripts/MusterBox.ts).
+// Async methods return Promises; everything else is synchronous — matching the
+// sdk-js surface exactly. This is a relay only; all logic lives in the
+// certified wasm runtime.
+window.MusterBoxWeb = {
+	create(configJson) {
+		return createMusterBox(JSON.parse(configJson)).then((b) => {
+			box = b;
+			return b.getStatus();
+		});
+	},
+	start() {
+		return box ? box.start() : { error: 'not initialized' };
+	},
+	submitEvent(kind, payload) {
+		return box ? box.submitEvent(kind, payload) : { error: 'not initialized' };
+	},
+	tick() {
+		return box ? box.tick() : { error: 'not initialized' };
+	},
+	pollEvents(max) {
+		return box ? box.pollEvents(max) : [];
+	},
+	getStatus() {
+		return box ? box.getStatus() : { state: 'uninitialized' };
+	},
+	getDiagnostics() {
+		return box ? box.getDiagnostics() : {};
+	},
+	authenticate(identifier, password) {
+		return box ? box.authenticate(identifier, password) : Promise.reject(new Error('not initialized'));
+	},
+	refresh() {
+		return box ? box.refresh() : Promise.reject(new Error('not initialized'));
+	},
+	logout() {
+		return box ? box.logout() : Promise.reject(new Error('not initialized'));
+	},
+	flush() {
+		return box ? box.flush() : Promise.resolve();
+	},
+	shutdown() {
+		if (box) {
+			box.shutdown();
+			box = null;
+		}
+	},
+};
+		</script>
+
+		<script src="src/system.bundle.js"></script>
+		<script type="systemjs-importmap" src="src/import-map.json"></script>
+		<script src="src/polyfills.bundle.js"></script>
+		<script>
+			System.import('./index.js').catch(function (err) { console.error(err); });
+		</script>
+	</body>
+</html>

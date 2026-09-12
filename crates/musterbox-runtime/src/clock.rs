@@ -1,15 +1,15 @@
 //! SDK-owned clock abstraction.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// Trait for measuring monotonic durations and obtaining current time.
 pub trait Clock: Send + Sync {
-    /// Returns a monotonic instant for duration measurement.
-    fn now_monotonic(&self) -> Instant;
+    /// Returns the elapsed monotonic duration since an arbitrary origin.
+    fn now_monotonic(&self) -> Duration;
 
     /// Returns the elapsed duration since a reference instant.
-    fn elapsed(&self, since: Instant) -> Duration {
-        self.now_monotonic().duration_since(since)
+    fn elapsed(&self, since: Duration) -> Duration {
+        self.now_monotonic().saturating_sub(since)
     }
 }
 
@@ -17,8 +17,8 @@ pub trait Clock: Send + Sync {
 pub struct SystemClock;
 
 impl Clock for SystemClock {
-    fn now_monotonic(&self) -> Instant {
-        Instant::now()
+    fn now_monotonic(&self) -> Duration {
+        Duration::from_millis(musterbox_time::monotonic_now_ms())
     }
 }
 
@@ -56,11 +56,11 @@ impl ManualClock {
 }
 
 impl Clock for ManualClock {
-    fn now_monotonic(&self) -> Instant {
-        Instant::now()
+    fn now_monotonic(&self) -> Duration {
+        self.elapsed
     }
 
-    fn elapsed(&self, _since: Instant) -> Duration {
+    fn elapsed(&self, _since: Duration) -> Duration {
         self.elapsed
     }
 }

@@ -1,0 +1,43 @@
+{
+  "name": "@musterbox/cocos",
+  "version": "1.0.0",
+  "description": "MusterBox SDK — thin Cocos Creator 3.8 adapter over the certified JS/WebAssembly runtime",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "cc-shim.d.ts",
+    "demo/build-templates"
+  ],
+  "creator": {
+    "version": "3.8.x",
+    "targets": [
+      "web-desktop",
+      "web-mobile",
+      "web-debug-inspector"
+    ]
+  },
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "bash scripts/run-tests.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}

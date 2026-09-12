@@ -1,0 +1,37 @@
+{
+  "name": "musterbox-sdk-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MusterBox SDK JavaScript/TypeScript ecosystem — WASM runtime bindings, JS/TS SDK, engine adapters",
+  "license": "MIT OR Apache-2.0",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build:wasm": "bash scripts/build-wasm.sh",
+    "verify:wasm": "bash scripts/check-wasm-artifacts.sh",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "package": "bash scripts/package-js.sh",
+    "build:ts-example": "npm run build -w @musterbox/sdk-ts && tsc -p examples/browser-ts/tsconfig.json",
+    "build:react-example": "esbuild examples/browser-react/src/main.tsx --bundle --format=esm --jsx=automatic --external:@musterbox/sdk-js --external:@musterbox/sdk-wasm --outfile=examples/browser-react/dist/app.js",
+    "build:vue-example": "esbuild examples/browser-vue/src/main.ts --bundle --format=esm --external:@musterbox/sdk-js --external:@musterbox/sdk-wasm --outfile=examples/browser-vue/dist/app.js",
+    "build:examples": "npm run build:ts-example && npm run build:react-example && npm run build:vue-example",
+    "build:godot": "bash scripts/build-godot-html5.sh",
+    "build:cocos": "bash scripts/build-cocos-html5.sh",
+    "smoke:browser": "node scripts/browser-smoke.mjs --all",
+    "certify:web": "bash scripts/run-web-certification.sh"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "esbuild": "^0.28.1",
+    "playwright": "^1.62.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "vue": "^3.5.40"
+  }
+}

@@ -12,14 +12,15 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-musterbox-core = { version = "0.1", path = "../musterbox-core" }
-musterbox-protocol = { version = "0.1", path = "../musterbox-protocol" }
-musterbox-runtime = { version = "0.1", path = "../musterbox-runtime" }
-musterbox-storage = { version = "0.1", path = "../musterbox-storage" }
-musterbox-config = { version = "0.1", path = "../musterbox-config" }
-musterbox-session = { version = "0.1", path = "../musterbox-session" }
-musterbox-event-plane = { version = "0.1", path = "../musterbox-event-plane" }
-musterbox-transport = { version = "0.1", path = "../musterbox-transport" }
+musterbox-core = { path = "../musterbox-core" }
+musterbox-protocol = { path = "../musterbox-protocol" }
+musterbox-runtime = { path = "../musterbox-runtime" }
+musterbox-storage = { path = "../musterbox-storage" }
+musterbox-config = { path = "../musterbox-config" }
+musterbox-session = { path = "../musterbox-session" }
+musterbox-event-plane = { path = "../musterbox-event-plane" }
+musterbox-transport = { path = "../musterbox-transport" }
+musterbox-time = { path = "../musterbox-time" }
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

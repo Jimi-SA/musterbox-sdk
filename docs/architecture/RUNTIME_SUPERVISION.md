@@ -124,7 +124,7 @@ When `restart_count >= max_restarts`:
 1. Warning logged: `"Optional worker {id} exceeded restart budget, feature degraded"`.
 2. Worker marked as degraded in diagnostics.
 3. The runtime continues operating normally.
-4. The adapter is notified via `on_worker_failure(id, MBX-RUNTIME-020)`.
+4. The adapter is notified via `on_worker_failure(id, MBX-RUNTIME-012)` (`WorkerRestartExhausted`).
 5. The degraded feature is available for manual recovery (e.g., retry connection).
 
 ### Restartable Worker Exhaustion
@@ -132,13 +132,13 @@ When `restart_count >= max_restarts`:
 1. The failure is escalated to Critical-level handling.
 2. The worker is reclassified as Critical with a reduced restart budget (1 attempt).
 3. If the reclassified worker also fails, it triggers the Critical exhaustion path.
-4. The adapter is notified via `on_worker_failure(id, MBX-RUNTIME-021)`.
+4. The adapter is notified via `on_worker_failure(id, MBX-RUNTIME-012)` (`WorkerRestartExhausted`).
 
 ### Critical Worker Exhaustion
 
 1. Warning logged: `"Critical worker {id} exceeded restart budget, initiating shutdown"`.
 2. The runtime transitions to `Stopping` state.
-3. `adapter.on_fatal_error(MBX-RUNTIME-023)` is called with full diagnostic context.
+3. `adapter.on_fatal_error(MBX-RUNTIME-011)` (`CriticalWorkerFailure`) is called with full diagnostic context.
 4. All workers are cancelled (cooperative cancellation — ADR-022).
 5. The runtime transitions to `Stopped`.
 6. The engine is responsible for deciding whether to restart the runtime.

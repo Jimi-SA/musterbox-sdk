@@ -5,7 +5,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::cancel::CancellationToken;
 use crate::command_queue::{CommandQueue, SubmitResult};
@@ -60,7 +60,7 @@ struct RuntimeInner {
     timer: TimerScheduler,
     supervisor: Supervisor,
     options: RuntimeOptions,
-    started_at: Mutex<Option<Instant>>,
+    started_at: Mutex<Option<u64>>,
     cancellation: CancellationToken,
     failure_info: Mutex<Option<SafeRuntimeFailure>>,
     restart_count: Mutex<u64>,
@@ -68,6 +68,25 @@ struct RuntimeInner {
     thread_handle: Mutex<Option<thread::JoinHandle<()>>>,
     thread_running: AtomicBool,
     tick_count: Mutex<u64>,
+}
+
+impl RuntimeInner {
+    fn now_ms(&self) -> u64 {
+        musterbox_time::now_ms()
+    }
+
+    fn emit_event(&self, tag: &str, class: DeliveryClass) {
+        let event = QueuedEvent {
+            payload: tag.to_string(),
+            delivery_class: class,
+            emitted_at_ms: self.now_ms(),
+        };
+        let _ = self.event_queue.push(event);
+    }
+
+    fn emit_event_sdk(&self, tag: &str) {
+        self.emit_event(tag, DeliveryClass::Critical);
+    }
 }
 
 /// Engine-facing handle (cloneable, thread-safe).
@@ -159,6 +178,13 @@ impl RuntimeHandle {
         self.inner.event_queue.poll_many(maximum)
     }
 
+    /// Emit an SDK-level lifecycle event that callers drain via
+    /// [`RuntimeHandle::poll_event`]. Used by the session layer to surface
+    /// authentication state transitions (authenticated, logged-out, expired).
+    pub fn emit_sdk_event(&self, tag: &str) {
+        self.inner.emit_event_sdk(tag);
+    }
+
     /// Current runtime state.
     #[must_use]
     pub fn get_state(&self) -> RuntimeState {
@@ -173,7 +199,7 @@ impl RuntimeHandle {
         let evt_q = &self.inner.event_queue;
 
         let started = self.inner.started_at.lock().ok().and_then(|s| *s);
-        let uptime = started.map(|s| s.elapsed().as_millis() as u64);
+        let uptime = started.map(|s| musterbox_time::monotonic_now_ms().saturating_sub(s));
 
         RuntimeHealth {
             lifecycle_state: state,
@@ -282,9 +308,7 @@ impl RuntimeHandle {
     }
 
     fn now_ms(&self) -> u64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as u64)
+        musterbox_time::now_ms()
     }
 }
 
@@ -311,7 +335,8 @@ impl RuntimeController {
         self.record_transition(from, RuntimeState::Starting);
 
         // Emit starting event
-        self.emit_event("sdk-starting", DeliveryClass::Operational);
+        self.inner
+            .emit_event("sdk-starting", DeliveryClass::Operational);
 
         // Transition: Starting → Running
         let from = *state;
@@ -323,13 +348,15 @@ impl RuntimeController {
                 RuntimeErrorCode::RuntimeInvariantViolation,
                 format!("started_at lock poisoned: {e}"),
             )
-        })? = Some(Instant::now());
+        })? = Some(musterbox_time::monotonic_now_ms());
 
         // Emit started event
-        self.emit_event("sdk-started", DeliveryClass::Operational);
+        self.inner
+            .emit_event("sdk-started", DeliveryClass::Operational);
 
         // Emit configuration accepted event
-        self.emit_event("configuration-accepted", DeliveryClass::Operational);
+        self.inner
+            .emit_event("configuration-accepted", DeliveryClass::Operational);
 
         // Start background thread if threaded mode
         if self.inner.options.mode == RuntimeMode::Threaded {
@@ -383,13 +410,14 @@ impl RuntimeController {
             }
 
             // Emit stopping event
-            self.emit_event_sdk("sdk-stopping");
+            self.inner.emit_event_sdk("sdk-stopping");
         }
 
         if !immediate {
             // Graceful: drain commands with timeout
-            let deadline = Instant::now() + self.inner.options.shutdown_timeout;
-            while Instant::now() < deadline {
+            let deadline = musterbox_time::monotonic_now_ms()
+                .saturating_add(self.inner.options.shutdown_timeout.as_millis() as u64);
+            while musterbox_time::monotonic_now_ms() < deadline {
                 if let Some(cmd) = self.inner.command_queue.try_poll() {
                     // Process the command
                     self.process_command(&cmd.payload);
@@ -406,7 +434,7 @@ impl RuntimeController {
         self.inner.supervisor.cancel_all();
 
         // Emit stopped event
-        self.emit_event_sdk("sdk-stopped");
+        self.inner.emit_event_sdk("sdk-stopped");
 
         // Join thread if any
         let join_handle = self
@@ -453,11 +481,13 @@ impl RuntimeController {
             errors: Vec::new(),
         };
 
-        let start = Instant::now();
+        let start = musterbox_time::monotonic_now_ms();
 
         // Process commands
         for _ in 0..budget.max_commands {
-            if start.elapsed() >= budget.max_duration {
+            if musterbox_time::monotonic_now_ms().saturating_sub(start)
+                >= budget.max_duration.as_millis() as u64
+            {
                 break;
             }
             if let Some(cmd) = self.inner.command_queue.try_poll() {
@@ -471,21 +501,26 @@ impl RuntimeController {
 
         // Execute timers
         for _ in 0..budget.max_timers {
-            if start.elapsed() >= budget.max_duration {
+            if musterbox_time::monotonic_now_ms().saturating_sub(start)
+                >= budget.max_duration.as_millis() as u64
+            {
                 break;
             }
             let now_ms = self.now_ms();
             let tags = self.inner.timer.execute_due(now_ms);
             result.timers_executed += tags.len();
             for tag in &tags {
-                self.emit_event(&format!("timer-executed:{tag}"), DeliveryClass::Diagnostic);
+                self.inner
+                    .emit_event(&format!("timer-executed:{tag}"), DeliveryClass::Diagnostic);
                 result.events_emitted += 1;
             }
         }
 
         // Worker steps (placeholder — no real workers yet)
         for _ in 0..budget.max_worker_steps {
-            if start.elapsed() >= budget.max_duration {
+            if musterbox_time::monotonic_now_ms().saturating_sub(start)
+                >= budget.max_duration.as_millis() as u64
+            {
                 break;
             }
         }
@@ -508,23 +543,10 @@ impl RuntimeController {
 
     fn process_command(&self, payload: &str) {
         // Local command processing — emit acknowledged event
-        self.emit_event(
+        self.inner.emit_event(
             &format!("command-processed:{payload}"),
             DeliveryClass::Operational,
         );
-    }
-
-    fn emit_event(&self, tag: &str, class: DeliveryClass) {
-        let event = QueuedEvent {
-            payload: tag.to_string(),
-            delivery_class: class,
-            emitted_at_ms: self.now_ms(),
-        };
-        let _ = self.inner.event_queue.push(event);
-    }
-
-    fn emit_event_sdk(&self, tag: &str) {
-        self.emit_event(tag, DeliveryClass::Critical);
     }
 
     fn record_transition(&self, from: RuntimeState, to: RuntimeState) {
@@ -538,9 +560,7 @@ impl RuntimeController {
     }
 
     fn now_ms(&self) -> u64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as u64)
+        musterbox_time::now_ms()
     }
 
     fn runtime_loop(inner: Arc<RuntimeInner>) {
@@ -555,17 +575,13 @@ impl RuntimeController {
                 let event = QueuedEvent {
                     payload: format!("command-processed:{}", cmd.payload),
                     delivery_class: DeliveryClass::Operational,
-                    emitted_at_ms: std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map_or(0, |d| d.as_millis() as u64),
+                    emitted_at_ms: musterbox_time::now_ms(),
                 };
                 let _ = inner.event_queue.push(event);
             }
 
             // Execute due timers
-            let now_ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_millis() as u64);
+            let now_ms = musterbox_time::now_ms();
             let tags = inner.timer.execute_due(now_ms);
             for tag in &tags {
                 let event = QueuedEvent {

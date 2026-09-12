@@ -43,11 +43,11 @@ namespace MusterBox.Native
     /// <summary>
     /// Frozen ABI version, encoded as (major &lt;&lt; 16) | (minor &lt;&lt; 8) | patch,
     /// matching <c>crates/musterbox-ffi/src/lib.rs</c> (ABI_VERSION_MAJOR/MINOR/PATCH)
-    /// and <c>musterbox_abi_version()</c>. ABI 1.0.0 == 0x00010000.
+    /// and <c>musterbox_abi_version()</c>. ABI 1.2.0 == 0x00010200.
     /// </summary>
     internal static class MusterBoxAbi
     {
-        public const uint Version = 0x00010000;
+        public const uint Version = 0x00010200;
 
         public static uint Encode(uint major, uint minor, uint patch)
         {

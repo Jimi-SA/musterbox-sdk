@@ -62,6 +62,7 @@ impl FixtureGenerator {
                 token_refresh_threshold_percent: 80,
                 credential_store_type: "in_memory".into(),
             },
+            auth: musterbox_config::AuthConfig::default(),
             transport: TransportConfig::default(),
             diagnostics: DiagnosticsConfig::default(),
         }

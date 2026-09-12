@@ -1,0 +1,13 @@
+78098b89c88a74ebe8c20117b8754620
+::res://::1785781234
+export_presets.cfg::TextFile::-1::1785756827::0::1::::<><><>0<>0<><>::
+icon.svg::CompressedTexture2D::8738745127337193523::1785754877::1785781234::1::::<><><>0<>0<>24dd05d14fee9442c5e03382189d180f<>res://.godot/imported/icon.svg-218a8f2b3041327d8a5756f3a245f83b.ctex::
+main.gd::GDScript::555041956076300841::1785793970::0::1::::<>Node<><>0<>0<><>::
+main.tscn::PackedScene::-1::1785754877::0::1::::<><><>0<>0<><>::res://main.gd
+smoke-result.txt::TextFile::-1::1785780953::0::1::::<><><>0<>0<><>::
+::res://addons/::1785754920
+::res://addons/musterbox-html5/::1785756814
+musterbox_html5.gd::GDScript::2868319951041346474::1785793908::0::1::::<>Node<><>0<>0<><>::
+musterbox_html5_stub.gd::GDScript::3750857585911454853::1785754947::0::1::::<>Object<><>0<>0<><>::
+plugin.cfg::TextFile::-1::1785754833::0::1::::<><><>0<>0<><>::
+::res://export/::1785756795

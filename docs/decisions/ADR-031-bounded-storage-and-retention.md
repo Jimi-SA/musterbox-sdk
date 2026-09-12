@@ -16,7 +16,7 @@ outbound and inbound message. Without bounds:
 - Disk usage grows unbounded on long-running devices.
 - A device processing thousands of messages per day could exhaust storage.
 - Terminal events accumulate indefinitely, serving no operational purpose.
-- The SQLite database file grows, increasing VACUUM time and backup size.
+- The SQLite database file grows, increasing backup size.
 
 Without explicit retention:
 
@@ -28,48 +28,54 @@ Without explicit retention:
 
 We implement three complementary mechanisms for bounded storage:
 
-### 1. Retention Policies
+### 1. Retention
 
-Configurable policies define when terminal events are eligible for deletion:
+`StorageConfig` exposes per-state retention knobs. The journal's
+`run_retention(now_ms, max_age_ms, max_count)` removes terminal events
+(`dead_letter` and `discarded`) older than the age limit, capped by count:
 
 ```rust
-pub struct RetentionPolicy {
-    pub max_age: Duration,
-    pub max_events: Option<u64>,
-    pub terminal_only: bool,
-}
+// StorageConfig fields governing retention
+max_acknowledged_retained: Option<u64>,
+max_rejected_retained: Option<u64>,
+max_dead_letter_retained: Option<u64>,
+max_discarded_retained: Option<u64>,
+acknowledged_retention_days: Option<u32>,
+rejected_retention_days: Option<u32>,
+dead_letter_retention_days: Option<u32>,
 ```
 
-Default retention:
-
-| State          | Max Age    | Max Events |
-|----------------|------------|------------|
-| PENDING        | Unlimited  | Unlimited  |
-| CLAIMED        | 7 days     | 10,000     |
-| ACKNOWLEDGED   | 90 days    | 100,000    |
-| REJECTED       | 90 days    | 10,000     |
-| DEAD_LETTER    | 30 days    | 1,000      |
-| DISCARDED      | 7 days     | Unlimited  |
+`run_retention` selects rows in `dead_letter`/`discarded` state older than
+`max_age_ms` (ordered oldest-first, limited by `max_count`) and deletes them
+transactionally. The `acknowledged`/`rejected` retention knobs are reserved
+config fields; the current implementation only prunes the two cleanup states
+and never removes `pending`/`claimed`/`acknowledged`/`rejected` rows.
+`compact(now_ms, dry_run)` runs retention and reports the envelope byte count
+before/after so operators can measure space reclaimed.
 
 ### 2. Compaction
 
-Compaction removes events exceeding retention and runs SQLite VACUUM.
-It runs automatically in threaded mode, manually via CLI, and after recovery.
+Compaction is retention plus byte accounting. It is **not** automatic — the
+caller schedules it (CLI `musterbox storage compact`, cron, or a direct
+`journal.compact()` call). The SQLite backend removes rows but SQLite may
+retain free pages in the file; call `SqliteEventJournal::checkpoint_wal()`
+(`PRAGMA wal_checkpoint(TRUNCATE)`) if file size matters.
 
 ### 3. Quotas
 
-Hard limits prevent unbounded growth even if retention is misconfigured:
+`StorageConfig` enforces hard limits:
 
 ```rust
-pub struct StorageQuota {
-    pub max_disk_bytes: u64,
-    pub max_events: u64,
-    pub max_pending_events: u64,
-}
+max_database_bytes: Option<u64>,
+max_pending_events: Option<u64>,
+max_claimed_events: Option<u64>,
+max_event_bytes: Option<u64>,
+max_batch_bytes: Option<u64>,
 ```
 
-When a quota is exceeded, new appends return MBX-STORAGE-009
-(CapacityExceeded) and the runtime alerts the operator.
+When a quota is exceeded, appends return an error (e.g.
+`MBX-STORAGE-010` StorageQuotaExceeded, `MBX-STORAGE-011` EventTooLarge) and
+`quota_status()` reports the pressure so operators can react.
 
 ### Storage Budget Visualization
 
@@ -110,19 +116,19 @@ When a quota is exceeded, new appends return MBX-STORAGE-009
   This provides auditability and control.
 - **Operational visibility**: Compaction reports show exactly how many events
   were removed and how much space was reclaimed.
-- **Safe defaults**: The default retention policy keeps 90 days of terminal
-  events, providing adequate audit trail without unbounded growth.
+- **Safe defaults**: Retention defaults keep a configurable window of terminal
+  events, providing an audit trail without unbounded growth.
 
 ### Negative
 
 - **Tuning burden**: Operators must choose appropriate retention and quota
   values. Too aggressive retention loses audit data; too lenient wastes disk.
-- **Compaction window**: VACUUM requires exclusive access, creating a brief
-  window where the journal is unavailable. Mitigated by scheduling during
-  low-traffic periods.
-- **No automatic quota enforcement in memory mode**: MemoryJournal has no
-  disk to fill, so quotas only apply to durable backends. This is acceptable
-  since memory mode is for testing.
+- **Manual compaction**: Because compaction is not automatic, operators must
+  schedule it. Skipping it lets the database file grow with terminal events
+  and free pages.
+- **No quota enforcement in memory mode**: `MemoryEventJournal` has no disk to
+  fill, so quotas only meaningfully apply to the SQLite backend. This is
+  acceptable since memory mode is for testing.
 
 ### Risks
 
@@ -130,5 +136,5 @@ When a quota is exceeded, new appends return MBX-STORAGE-009
   may not have enough historical data to retry. Mitigation: minimum retention
   floors in the configuration.
 - **Compaction under load**: Running compaction during high traffic could
-  degrade performance. Mitigation: configurable compaction scheduling and
-  incremental compaction support.
+  degrade performance. Mitigation: schedule compaction during low-traffic
+  windows; use `--dry-run` to preview before applying.

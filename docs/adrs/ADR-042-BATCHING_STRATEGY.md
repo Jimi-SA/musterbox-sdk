@@ -32,177 +32,119 @@ Batching mitigates these overheads but introduces trade-offs:
 
 ## Decision
 
-The SDK implements a **three-dimensional batching strategy** that flushes when
-_any_ of three thresholds is reached: count, size, or interval.
+Batching is expressed as three knobs on `EventConfig` and enforced by the
+outbound pipeline when it claims work from the journal:
 
-### Batcher Design
+| Knob | Default | Effect |
+|---|---|---|
+| `batch_size` (count) | 25 | Max events claimed in one flush (`ClaimRequest.maximum_events`) |
+| `max_event_size_bytes` (size) | 65,536 | Per-event cap; the batch byte budget is `max_event_size_bytes * batch_size` |
+| `flush_interval_ms` (interval) | 1000 | Ticker interval for the `flush_loop()` worker |
 
-```rust
-pub struct BatcherConfig {
-    /// Maximum number of messages per batch. Default: 100.
-    pub max_count: usize,
-    /// Maximum total bytes per batch (serialized payload). Default: 256 KB.
-    pub max_bytes: usize,
-    /// Maximum time before a partial batch is flushed. Default: 100 ms.
-    pub max_interval: Duration,
-    /// Maximum concurrent in-flight batches. Default: 5.
-    pub max_inflight: usize,
-}
+A flush happens when _either_ of two triggers fires:
 
-pub struct Batcher {
-    config: BatcherConfig,
-    /// Current accumulating batch.
-    current: Option<Batch>,
-    /// Timer for interval-based flush.
-    flush_timer: tokio::time::Interval,
-    /// Semaphore limiting in-flight batches.
-    inflight: Semaphore,
-}
-
-struct Batch {
-    messages: Vec<Envelope>,
-    accumulated_bytes: usize,
-    created_at: Instant,
-}
-```
-
-### Flush Triggers
-
-| Trigger       | Condition                                  | Use Case                        |
-|---------------|--------------------------------------------|---------------------------------|
-| Count         | `messages.len() >= max_count`              | High-throughput streams         |
-| Size          | `accumulated_bytes >= max_bytes`           | Large message payloads          |
-| Interval      | `elapsed >= max_interval` since first msg  | Low-latency requirements        |
+1. **Notification**: each `submit_event()` persists a message and notifies the
+   flush worker (`flush_notify`), so the pipeline flushes promptly after work
+   arrives.
+2. **Interval**: the `flush_loop()` ticker fires at `flush_interval_ms`,
+   catching stragglers even with no new submissions.
 
 ### Batch Lifecycle
 
 ```
-Message enqueued
+Message enqueued via submit_event()
       │
       v
-┌─────────────────┐    ┌─────────────────┐
-│ No active batch │───>│ Create batch     │
-│                 │    │ start timer      │
-└─────────────────┘    └────────┬────────┘
-                                │
-                     ┌──────────┴──────────┐
-                     │                     │
-                     v                     v
-              ┌──────────────┐    ┌──────────────┐
-              │ Add to batch │    │ Flush trigger │
-              │ check trig.  │    │ (timer)       │
-              └──────┬───────┘    └──────┬───────┘
-                     │                   │
-                     v                   v
-              ┌─────────────────────────────────┐
-              │ Serialize batch into single      │
-              │ WebSocket message                │
-              └──────────────┬──────────────────┘
-                             │
-                             v
-              ┌─────────────────────────────────┐
-              │ Acquire inflight semaphore       │
-              │ Send batch over WebSocket        │
-              └──────────────┬──────────────────┘
-                             │
-                     ┌───────┴───────┐
-                     │               │
-                     v               v
-              ┌──────────┐   ┌──────────────┐
-              │ Server   │   │ Transient     │
-              │ ack'd    │   │ failure →     │
-              │ → done   │   │ retry batch   │
-              └──────────┘   └──────────────┘
+┌──────────────────────┐
+│ 1. Journal.append()   │  ← durable before anything else
+│    (assigns seq)      │
+└──────────┬───────────┘
+           │ flush_notify
+           v
+┌──────────────────────┐
+│ 2. claim_pending(     │
+│    maximum_events,    │
+│    maximum_bytes,     │
+│    lease 30s)         │
+└──────────┬───────────┘
+           v
+┌──────────────────────┐
+│ 3. Deliver via        │
+│    EventPlane         │
+└──────────┬───────────┘
+           v
+┌──────────────────────┐
+│ 4. acknowledge() each │
+│    claimed event      │
+└──────────────────────┘
 ```
 
-### Batch Wire Format
-
-A batch is a single WebSocket text message containing a JSON array:
-
-```json
-{
-  "type": "batch",
-  "batch_id": "01HXYZ...",
-  "messages": [
-    { "id": "...", "topic": "...", "data": "..." },
-    { "id": "...", "topic": "...", "data": "..." }
-  ]
-}
-```
-
-The server processes each message independently but sends a single batch-level
-acknowledgment:
-
-```json
-{
-  "type": "batch_ack",
-  "batch_id": "01HXYZ...",
-  "results": {
-    "accepted": ["msg1", "msg2"],
-    "rejected": { "msg3": "invalid_topic" }
-  }
-}
-```
+There is no separate `Batcher`/`BatcherConfig` struct and no batch wire
+format: messages are appended and claimed individually. "Batching" is the
+pipeline grouping work per flush cycle.
 
 ### Backpressure
 
-If the number of in-flight batches reaches `max_inflight`, the enqueue path
-applies backpressure:
+Backpressure is applied at submission time, not on an in-flight batch count:
 
 ```rust
-pub async fn enqueue(&self, msg: Envelope) -> Result<(), BackpressureError> {
-    // If we already have max_inflight batches outstanding, wait.
-    let _permit = self.inflight.acquire().await;
-    // ... add to current batch or flush ...
-}
+let _permit = self.submit_semaphore.acquire().await
+    .map_err(|_| PipelineError::new(
+        PipelineErrorCode::SubmissionQueueFull,
+        "submission queue is full",
+    ))?;
 ```
 
-This prevents unbounded memory growth when the network or server is slow.
+The semaphore capacity is derived from `batch_size` (`batch_size * 40`, min
+1000), bounding concurrent submissions and journal I/O. A full queue surfaces
+`MBX-PIPELINE-007` instead of unbounded buffering.
 
-### Retry Strategy for Partial Batches
+### Retry Strategy
 
-If a batch send fails transiently (network error, server busy):
+Retries are lease-based, not batch-based:
 
-1. Split the batch back into individual messages.
-2. Re-enqueue each message with an incremented retry count.
-3. They will be re-batched on the next flush cycle.
+1. A claimed event that is not acknowledged keeps its lease
+   (`lease_duration_secs: 30`). Each claim increments `attempt_count`.
+2. On a transient failure, the caller releases the claim with
+   `reschedule: true`, returning the event to `pending`.
+3. Expired leases are reverted to `pending` by `recover_expired_claims()`.
+4. The next `flush_batch()`/`drain()` re-claims and re-delivers the event.
+5. The caller decides when to stop retrying: `release_claim(reschedule: false)`
+   or the explicit `dead_letter()` moves the event to `dead_letter` with the
+   last error code and message.
 
-This avoids retransmitting the entire batch when only some messages caused
-the failure.
+There is no partial-batch splitting; each event is tracked independently in
+the journal.
 
 ## Consequences
 
 ### Positive
 
-- **Reduced overhead**: Fewer WebSocket frames, TLS records, and syscalls per
-  message. Expected efficiency gain: 3-5x for small messages.
-- **Tunable latency**: The `max_interval` parameter provides a hard upper
-  bound on batching delay. Applications with strict latency requirements can
-  set a low interval (e.g., 10 ms).
-- **Bounded memory**: `max_bytes` per batch and `max_inflight` batches provide
-  hard bounds on memory used for buffering.
-- **Graceful degradation**: When the network is slow, backpressure propagates
-  to the enqueue path rather than accumulating unbounded buffers.
-- **Server efficiency**: Batch processing reduces per-message parsing and
-  sequencing overhead on the server.
+- **Crash safety**: Batching happens after durable append; a crash never loses
+  a batched message.
+- **Reduced overhead**: Fewer flush cycles means fewer frames, TLS records, and
+  syscalls per message.
+- **Tunable latency**: `flush_interval_ms` provides a hard upper bound on
+  batching delay. Applications with strict latency requirements can lower it.
+- **Bounded memory**: The submission semaphore bounds in-flight buffering.
+- **Graceful degradation**: When the network is slow, backpressure surfaces at
+  submission time rather than accumulating unbounded buffers.
+- **Simple recovery**: Individual event tracking makes retry and dead-lettering
+  independent of batch boundaries.
 
 ### Negative
 
-- **Latency floor**: Even with a low interval, batching adds some delay
-  (typically 10-100 ms). Applications that need sub-millisecond delivery
-  should use unbatch d mode or set `max_count: 1`.
-- **Batch acknowledgment complexity**: Partial batch failures require splitting
-  and re-enqueuing messages. This adds code paths that must be tested.
-- **Serialization cost**: Batching adds a serialization step (JSON array
-  wrapping) that would not exist for individual sends.
+- **Latency floor**: Interval-based flushing adds up to `flush_interval_ms` of
+  delay for low-traffic streams. Applications needing immediate delivery can
+  rely on the flush notification path and a short interval.
+- **Lease window**: Claimed-but-undelivered events are held for up to the lease
+  duration before recovery reverts them.
 
 ### Risks
 
-- **Head-of-line blocking**: A single large message in a batch delays all
-  other messages in the batch. Mitigation: size-based flushing (`max_bytes`)
-  prevents oversized batches. Large messages (>64 KB) can optionally bypass
-  batching and be sent individually.
-- **Batch acknowledgment loss**: If the batch ack is lost, the entire batch
-  is retransmitted, even if the server already accepted some messages.
-  Mitigation: idempotency keys on each message within the batch allow the
-  server to deduplicate.
+- **Head-of-line blocking**: A slow delivery delays the rest of the batch.
+  Mitigation: `maximum_events`/`maximum_bytes` bound batch size; per-event
+  leases mean a stuck event only delays its own claim.
+- **Acknowledgment loss**: If an ack is lost, the event is retransmitted on
+  recovery. Mitigation: idempotency keys on each message allow the server to
+  deduplicate.

@@ -1,0 +1,15 @@
+# MusterBox — Defold native-extension manifest (ADR-094)
+#
+# The extension name must match the C++ symbol passed as the first argument to
+# DM_DECLARE_EXTENSION in src/musterbox_defold.cpp.
+#
+# No per-platform compile/link flags are required: the certified C ABI library
+# is a prebuilt static/shared library staged under lib/<platform>/ (Defold
+# `arc-platform` names: x86_64-win32, x86_64-osx, arm64-osx, x86_64-linux,
+# arm64-android, arm64-ios). The Defold build server automatically uploads and
+# links everything under lib/<platform>/, include/ and src/ (ExtenderUtil).
+#
+# HTML5 (wasm-web) ships no wasm32 C ABI library; the C++ bridge compiles to a
+# no-op stub behind #ifdef __EMSCRIPTEN__ and the Lua layer routes to the
+# certified JS facade via the `html5` module + js/musterbox_web.js.
+name: "MusterBox"

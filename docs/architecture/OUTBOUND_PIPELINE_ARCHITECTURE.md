@@ -2,112 +2,104 @@
 
 ## Overview
 
-The outbound pipeline is a staged processing architecture that transforms SDK messages into wire-format frames and delivers them to the MusterBox backend. Each stage is independently configurable and can be composed to form different processing paths.
-
-## Pipeline Stages
+The outbound pipeline (`OutboundPipeline` in `musterbox-client`) delivers
+validated canonical envelopes from the application to the MusterBox backend.
+It is a crash-safe, journal-first pipeline: every message is durably persisted
+to the `EventJournal` before any network I/O, so a crash at any point never
+loses a message.
 
 ```
-┌──────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐
-│  Source  │───▶│Serialize │───▶│Compress  │───▶│  Batch   │───▶│  Send    │
-│  (SDK)   │    │          │    │          │    │          │    │          │
-└──────────┘    └──────────┘    └──────────┘    └──────────┘    └──────────┘
-                                                     │
-                                                     ▼
-                                              ┌──────────┐
-                                              │  Rate    │
-                                              │  Limit   │
-                                              └──────────┘
+Application ──submit_event()──▶ Journal.append_batch() ──▶ flush_batch() ──▶ Backend
+                                        │                        │
+                                        ▼                        ▼
+                                   flush_loop()             (claims + acks)
+                                (interval + notify)
 ```
 
-### Stage 1: Serializer
+## Pipeline Components
 
-Converts in-memory message structs into a wire format. Supports:
+The pipeline is not a chain of serialization/compression/batching stages.
+It owns four responsibilities:
 
-- **MessagePack** (default): Compact binary format, best for performance-sensitive workloads.
-- **JSON**: Human-readable, useful for debugging and development.
-- **Custom**: User-provided serializer implementing the `Serializer` trait.
-
-### Stage 2: Compressor (Optional)
-
-Compresses serialized payloads to reduce bandwidth. Supports:
-
-- **Zstandard (Zstd)**: Default, configurable compression level (1–22).
-- **Snappy**: Lower compression, higher speed.
-- Compression is applied per-message or per-batch depending on configuration.
-
-### Stage 3: Batcher (Optional)
-
-Groups multiple messages into a single WebSocket frame to amortize framing overhead.
-
-- Configurable max batch size (bytes) and max batch delay (milliseconds).
-- Flushed on: size threshold reached, delay elapsed, or pipeline flush signal.
-- Messages are ordered within a batch; batches are delivered in order.
-
-### Stage 4: Rate Limiter (Optional)
-
-Enforces a maximum throughput to prevent overwhelming the backend or triggering server-side rate limits.
-
-- Token bucket algorithm.
-- Configurable max rate and burst size.
-- Backpressure propagates to the source when the bucket is empty.
-
-### Stage 5: Retry Handler
-
-Manages delivery retries with exponential backoff and jitter.
-
-- Distinguishes transient (retryable) from terminal (non-retryable) errors.
-- Preserves message ordering across retries.
-- Exhausts retries before returning an error to the source.
+1. **Journal-first persistence** — `submit_event()` builds an `AppendRequest`
+   (assigning a monotonically increasing sequence number per session) and
+   appends it to the journal before anything else. The message is durable the
+   moment the caller gets a `StoredEvent` back.
+2. **Flush trigger** — after an append, `submit_event()` notifies the flush
+   worker. `flush_batch()` claims a batch of pending events (bounded by
+   `EventConfig.batch_size` and a byte budget) using a 30-second lease.
+3. **Delivery** — claimed events are delivered via the `EventPlane` (WebSocket)
+   and acknowledged with `journal.acknowledge()`. A failed acknowledgment is
+   logged; the lease then expires and `recover_expired_claims` returns the
+   event to `pending`.
+4. **Lifecycle** — `start()`, `drain()`, `shutdown()`, `status()`, and
+   `recover_expired_claims()` manage the pipeline state.
 
 ## Threading Model
 
-The pipeline is single-threaded for processing but supports concurrent producers. Messages from multiple threads are enqueued into a lock-free channel. A dedicated pipeline worker drains the channel, processes each stage, and delivers the result.
+The pipeline is concurrency-safe for producers. A submission semaphore
+(`submit_semaphore`, capacity derived from `batch_size`) applies backpressure
+to `submit_event()` when too many messages are in flight. The flush worker
+runs as an async task (`flush_loop()`); it wakes on a fixed
+`flush_interval_ms` ticker or on a flush notification after each append.
 
 ```
 Producer Thread 1 ───┐
-Producer Thread 2 ───┤  ┌──────────────┐    ┌──────────┐
-Producer Thread 3 ───┘──▶│  MPSC Queue  │───▶│ Pipeline │───▶ Transport
-                         └──────────────┘    │  Worker  │
-                                              └──────────┘
+Producer Thread 2 ───┤──▶ submit_event() ──▶ journal ──▶ flush_loop() ──▶ backend
+Producer Thread 3 ───┘        (semaphore)        │            │
+                                                ▼            ▼
+                                        append_batch   claim_pending/ack
 ```
 
 ## Backpressure
 
-Backpressure flows upstream through each stage:
+Backpressure is applied at submission time, not in per-stage buffers:
 
-1. The transport layer applies backpressure when the send buffer is full.
-2. The retry handler queues messages awaiting retry.
-3. The rate limiter blocks when the token bucket is empty.
-4. The batcher signals fullness via a capacity check.
-5. The serialization stage propagates backpressure from downstream stages.
+1. `submit_event()` returns `PipelineNotRunning` if the pipeline is not
+   `Running`.
+2. If the submission semaphore is exhausted, `submit_event()` returns
+   `SubmissionQueueFull` (MBX-PIPELINE-007) and the caller must retry.
+3. `flush_batch()`/`drain()` bound their work with `ClaimRequest.maximum_events`
+   and `maximum_bytes`, so the journal never hands the pipeline an unbounded
+   batch.
 
-When the pipeline's input queue reaches capacity, `send()` returns `PIPELINE_QUEUE_BACKPRESSURE` and the caller must await space before retrying.
+## Delivery Guarantees
 
-## Configuration Validation
-
-Pipeline configuration is validated at construction time:
-
-- Conflicting compressor and serializer combinations are rejected.
-- Batch size must not exceed WebSocket max frame size.
-- Rate limits must be positive integers.
-- Retry delays must satisfy `max_delay >= base_delay`.
+| Property | Guarantee |
+|---|---|
+| Durability | Message is persisted before the call returns a `StoredEvent` |
+| Ordering | Sequence numbers are assigned per session at append time |
+| At-least-once | Unacknowledged/expired-lease events are reclaimed and retried |
+| Crash safety | Expired leases revert to `pending`; nothing is lost on restart |
+| Idempotency | Each message carries a unique client `message_id` |
 
 ## State
 
-The pipeline has three states:
+The pipeline has five states (`PipelineStatus`):
 
 ```
-Idle ──▶ Running ──▶ Draining ──▶ Shutdown
-                        │
-                        ▼
-                     Error
+Running ◀──▶ Degraded
+   │
+   ▼
+Draining ──▶ Drained
+   │
+   ▼
+Stopped
 ```
 
-- **Idle**: Pipeline constructed but not started.
-- **Running**: Pipeline processing messages.
-- **Draining**: Shutdown requested; processing remaining messages.
-- **Shutdown**: All processing complete; resources released.
-- **Error**: Unrecoverable error; pipeline must be reconstructed.
+- **Running**: Pipeline started; `submit_event` accepts messages.
+- **Draining**: `drain()` called; claiming batches until the journal is empty.
+- **Drained**: Draining finished; all pending events acknowledged.
+- **Degraded**: Some deliveries failing; available for future use.
+- **Stopped**: Shutdown requested; `submit_event` rejects.
+
+## Configuration
+
+`EventConfig` (from `musterbox-config`) governs the pipeline: `batch_size`
+(25), `flush_interval_ms` (1000), `max_event_size_bytes` (65,536). There is
+no separate pipeline config crate and no serializer/compressor/batcher/rate
+limiter configuration — see the note at the top of
+[`../integration/OUTBOUND_PIPELINE_GUIDE.md`](../integration/OUTBOUND_PIPELINE_GUIDE.md).
 
 ## See Also
 

@@ -9,8 +9,8 @@ use std::time::Duration;
 use proptest::prelude::*;
 
 use musterbox_config::{
-    DiagnosticsConfig, Environment, EventConfig, GameConfig, LogLevel, MusterBoxConfig, SdkConfig,
-    SessionConfig, TransportConfig, UnvalidatedConfig, ValidationMode, WebSocketConfig,
+    AuthConfig, DiagnosticsConfig, Environment, EventConfig, GameConfig, LogLevel, MusterBoxConfig,
+    SdkConfig, SessionConfig, TransportConfig, UnvalidatedConfig, ValidationMode, WebSocketConfig,
     redact::{looks_like_secret, redact_value},
 };
 use musterbox_event_plane::{
@@ -488,6 +488,7 @@ fn arb_valid_config() -> impl Strategy<Value = MusterBoxConfig> {
             },
             websocket: WebSocketConfig::default(),
             session: SessionConfig::default(),
+            auth: AuthConfig::default(),
             transport: TransportConfig {
                 request_timeout_ms: rt,
                 connect_timeout_ms: ct,

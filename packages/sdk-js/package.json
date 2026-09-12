@@ -1,0 +1,30 @@
+{
+  "name": "@musterbox/sdk-js",
+  "version": "1.0.0",
+  "description": "MusterBox SDK — thin JavaScript wrapper over the certified WebAssembly runtime",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "main": "src/index.js",
+  "module": "src/index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "index.d.ts"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@musterbox/sdk-wasm": "1.0.0"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

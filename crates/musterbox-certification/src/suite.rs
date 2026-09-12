@@ -50,7 +50,7 @@ fn category(name: &str, code: &str, description: &str) -> TestCategory {
     }
 }
 
-/// Registers the complete certification suite (52 tests, 9 categories).
+/// Registers the complete certification suite (54 tests, 9 categories).
 #[must_use]
 pub fn default_suite() -> Vec<TestSpec> {
     let installation = category(
@@ -336,10 +336,24 @@ pub fn default_suite() -> Vec<TestSpec> {
         ),
         spec(
             "PLAT-006",
-            platform,
+            platform.clone(),
             "Artifact checksum integrity",
             false,
             crate::scenarios::platform::artifact_checksum_integrity,
+        ),
+        spec(
+            "PLAT-007",
+            platform.clone(),
+            "Defold minimum version and package",
+            false,
+            crate::scenarios::platform::defold_minimum_version,
+        ),
+        spec(
+            "PLAT-008",
+            platform,
+            "Bevy minimum version and crate",
+            false,
+            crate::scenarios::platform::bevy_minimum_version,
         ),
         spec(
             "CONF-001",

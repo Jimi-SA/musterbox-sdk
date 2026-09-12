@@ -1,219 +1,154 @@
-# MusterBox SDK Runtime API Guide
+# Runtime API Guide
 
 ## Overview
 
-This guide covers the public API for integrating the MusterBox SDK runtime into a game engine. The runtime is designed to be called from the engine's main thread, with adapter methods invoked synchronously during `poll()`.
+The `musterbox-runtime` crate owns asynchronous execution for the SDK:
+bounded command and event queues, timer scheduling, supervised background
+workers, and cooperative cancellation. Two runtime modes are supported:
 
-## Quick Start
+- **Threaded** (default) — background worker threads owned by the runtime.
+- **Manual** — no background threads; the host advances the runtime by calling
+  `tick()` (used by engine adapters that own their own threads, and by tests).
 
-### 1. Implement the Adapter
+The SDK object wraps a runtime internally; most applications interact with it
+through `MusterBoxSdk` methods (`start`, `tick`, `submit_event`, `poll_events`,
+`shutdown`). Use the crate directly for embedded or test use.
 
-```rust
-use musterbox_sdk::adapter::Adapter;
-use musterbox_sdk::types::*;
+> There is no `musterbox_sdk::adapter::Adapter` trait, no
+> `musterbox_sdk::runtime::Runtime` type, and no `Command::SendChatMessage`
+> enum. Commands are opaque string payloads; events are opaque `QueuedEvent`s
+> drained by polling.
 
-struct GameAdapter {
-    // Engine-specific state
-}
-
-impl Adapter for GameAdapter {
-    fn on_player_joined(&mut self, player: &PlayerInfo) {
-        // Create player entity in engine
-    }
-
-    fn on_player_left(&mut self, player_id: PlayerId) {
-        // Remove player entity from engine
-    }
-
-    fn on_state_update(&mut self, update: &StateUpdate) {
-        // Apply state update to engine objects
-    }
-
-    fn on_error(&mut self, error: RuntimeError) {
-        // Handle runtime error
-    }
-
-    fn on_shutdown_initiated(&mut self) {
-        // Prepare engine for shutdown
-    }
-}
-```
-
-### 2. Create the Runtime
+## Core Types
 
 ```rust
-use musterbox_sdk::runtime::Runtime;
-use musterbox_sdk::config::RuntimeConfig;
-
-// Threaded mode (production)
-let config = RuntimeConfig {
-    max_command_queue: 4096,
-    max_event_queue: 4096,
-    worker_threads: 4,
-    poll_budget_ms: 2,
-    ..Default::default()
+use musterbox_runtime::{
+    SdkRuntime, RuntimeController, RuntimeHandle, RuntimeOptions, RuntimeMode,
+    TickBudget, TickResult, RuntimeState, RuntimeError, RuntimeErrorCode,
+    CommandQueue, SubmitResult, EventQueue, QueuedEvent, DeliveryClass,
+    CancellationToken, Clock, ManualClock, SystemClock,
+    DiagnosticsSnapshot, RuntimeHealth, HealthStatus,
+    Worker, WorkerClass, RestartPolicy, TimerId, TimerScheduler,
 };
-
-let adapter = GameAdapter::new();
-let runtime = Runtime::new_threaded(config, adapter)?;
-runtime.start()?;
 ```
 
-### 3. Poll Each Frame
+### `SdkRuntime`
 
 ```rust
-// In your engine's Update() or _process() method
-fn update(&mut self) {
-    match self.runtime.poll() {
-        Ok(()) => { /* Events processed, adapter called */ }
-        Err(MbxRuntimeError::NotRunning) => { /* Runtime not started */ }
-        Err(MbxRuntimeError::Overloaded) => { /* Queue full, retry next frame */ }
-        Err(e) => { /* Handle error */ }
-    }
+impl SdkRuntime {
+    pub fn new(options: RuntimeOptions) -> Result<Self, RuntimeError>;
+    pub fn handle(&self) -> RuntimeHandle;
+    pub fn controller(&self) -> RuntimeController;
+    pub fn submit_command(&self, payload: String) -> Result<SubmitResult, RuntimeError>;
+    pub fn poll_event(&self) -> Option<QueuedEvent>;
+    pub fn poll_events(&self, maximum: usize) -> Vec<QueuedEvent>;
+    pub fn emit_sdk_event(&self, tag: &str);
+    pub fn get_state(&self) -> RuntimeState;
+    pub fn health(&self) -> RuntimeHealth;
+    pub fn health_status(&self) -> HealthStatus;
+    pub fn diagnostics(&self) -> DiagnosticsSnapshot;
+    pub fn request_shutdown(&self) -> Result<(), RuntimeError>;
+    pub fn cancel(&self) -> Result<(), RuntimeError>;
+    pub fn start(&self) -> Result<(), RuntimeError>;
+    pub fn shutdown(&self, immediate: bool) -> Result<(), RuntimeError>;
+    pub fn tick(&self, budget: TickBudget) -> Result<TickResult, RuntimeError>;
 }
 ```
 
-### 4. Send Commands
+`tick()` advances the runtime in **Manual** mode: it processes up to
+`budget.max_commands` queued commands, fires due timers, and steps workers.
+`TickResult` reports what ran, remaining queue depths, and any errors.
+
+### `RuntimeOptions`
 
 ```rust
-// Send a chat message
-self.runtime.send_command(Command::SendChatMessage {
-    content: "Hello, world!".to_string(),
-})?;
+pub struct RuntimeOptions {
+    pub mode: RuntimeMode,                  // Threaded (default) | Manual
+    pub command_queue_capacity: usize,      // default 256
+    pub event_queue_capacity: usize,        // default 256
+    pub shutdown_timeout: Duration,         // default 5s
+    pub worker_count: usize,                // default 2
+    pub event_poll_limit: usize,            // default 64
+    pub panic_policy: PanicPolicy,          // Contain (default) | FailRuntime
+    pub timer_resolution: Duration,         // default 10ms
+    pub diagnostic_level: DiagnosticLevel,  // Minimal | Normal | Verbose
+    pub tick_budget_commands: usize,        // default 32
+    pub tick_budget_timers: usize,          // default 16
+    pub tick_budget_worker_steps: usize,    // default 32
+    pub tick_budget_duration: Duration,     // default 16ms
+}
 
-// Update player state
-self.runtime.send_command(Command::UpdatePlayerState {
-    player_id: my_player_id,
-    position: Vector3::new(1.0, 2.0, 3.0),
-})?;
-```
-
-### 5. Shutdown
-
-```rust
-// Graceful shutdown
-self.runtime.shutdown()?;
-// Wait for stopped
-while self.runtime.status() != RuntimeStatus::Stopped {
-    self.runtime.poll();
+impl RuntimeOptions {
+    pub fn manual() -> Self;   // Mode::Manual with validated defaults
+    pub fn validate(&self) -> Result<(), &'static str>;
 }
 ```
 
-## Runtime Construction
-
-### Threaded Mode
+### `TickBudget`
 
 ```rust
-let runtime = Runtime::new_threaded(config, adapter)?;
-```
-
-Spawns a background thread pool. The background thread drives command processing at the configured interval. The engine calls `poll()` from the main thread to drain events.
-
-### Manual Mode
-
-```rust
-let runtime = Runtime::new_manual(config, adapter)?;
-```
-
-No threads are spawned. The engine calls `update()` and `poll()` explicitly each tick. Used for deterministic testing and custom engine threading models.
-
-## Configuration
-
-```rust
-struct RuntimeConfig {
-    /// Maximum number of commands that can be queued.
-    max_command_queue: usize,        // default: 4096
-
-    /// Maximum number of events that can be queued.
-    max_event_queue: usize,          // default: 4096
-
-    /// Number of worker threads (threaded mode only).
-    worker_threads: usize,           // default: 4
-
-    /// Maximum time (ms) that poll() can run per call.
-    poll_budget_ms: u64,             // default: 2
-
-    /// Graceful shutdown: drain in-flight commands before stopping.
-    graceful_shutdown: bool,         // default: true
-
-    /// Timeout (ms) to wait for workers during shutdown.
-    shutdown_timeout_ms: u64,        // default: 5000
-
-    /// Enable stack trace capture on worker panic.
-    capture_stack_traces: bool,      // default: false
-
-    /// Background thread tick interval (ms), threaded mode only.
-    tick_interval_ms: u64,           // default: 1
+pub struct TickBudget {
+    pub max_commands: usize,
+    pub max_timers: usize,
+    pub max_worker_steps: usize,
+    pub max_duration: Duration,
 }
 ```
-
-## Public API Reference
 
 ### Lifecycle
 
-| Method | Signature | Description |
-|---|---|---|
-| `start()` | `fn start(&self) -> Result<(), MbxRuntimeError>` | Start the runtime. Transitions Constructed → Running. |
-| `shutdown()` | `fn shutdown(&self) -> Result<(), MbxRuntimeError>` | Initiate graceful shutdown. Transitions Running → Stopping. |
-| `reset()` | `fn reset(&mut self) -> Result<(), MbxRuntimeError>` | Reset the runtime. Transitions Stopped → Constructed. |
-| `restart()` | `fn restart(&mut self) -> Result<(), MbxRuntimeError>` | Reset and start. Transitions Stopped → Constructed → Running. |
-| `status()` | `fn status(&self) -> RuntimeStatus` | Returns current lifecycle state. |
+`RuntimeState` is the runtime lifecycle:
 
-### Command Processing
+```rust
+pub enum RuntimeState {
+    New,        // created, not started
+    Starting,   // start() in progress
+    Running,
+    Draining,   // request_shutdown() accepted; draining queues
+    Stopped,    // shutdown complete
+    Failed,     // panic policy FailRuntime triggered
+    Cancelled,
+}
+```
 
-| Method | Signature | Description |
-|---|---|---|
-| `send_command()` | `fn send_command(&self, cmd: Command) -> Result<(), MbxRuntimeError>` | Enqueue a command for worker processing. |
-| `poll()` | `fn poll(&mut self) -> Result<(), MbxRuntimeError>` | Drain events and invoke adapter. Call from main thread. |
-| `update()` | `fn update(&mut self) -> Result<(), MbxRuntimeError>` | Process commands (manual mode only). |
+Transitions are validated (`RuntimeState::transition_to`) and recorded.
 
-### Diagnostics
+## Worker Supervision
 
-| Method | Signature | Description |
-|---|---|---|
-| `worker_diagnostics()` | `fn worker_diagnostics(&self) -> Vec<WorkerDiagnostic>` | Get diagnostics for all workers. |
-| `worker_diagnostic()` | `fn worker_diagnostic(&self, id: WorkerId) -> Option<WorkerDiagnostic>` | Get diagnostics for a specific worker. |
-| `queue_metrics()` | `fn queue_metrics(&self) -> QueueMetrics` | Get queue fill levels and overload counts. |
-| `supervision_metrics()` | `fn supervision_metrics(&self) -> SupervisionMetrics` | Get supervision statistics. |
+Workers run with a `WorkerClass` (e.g. `Transport`, `Storage`, `Timer`,
+`Diagnostics`, `Telemetry`) and a `RestartPolicy` (`None`, `Once`,
+`WithBackoff`). Panics are contained per `PanicPolicy` and surfaced in
+`RuntimeHealth` / `DiagnosticsSnapshot` rather than crashing the host.
+
+## SDK Integration
+
+The `MusterBoxSdk` object presents the runtime through its lifecycle methods:
+
+```rust
+let sdk = MusterBoxSdk::initialize(validated)?;
+sdk.start()?;
+
+loop {
+    let result = sdk.tick(musterbox_sdk::TickBudget::default())?;
+    for event in sdk.poll_events(32) {
+        // handle engine events
+    }
+    if sdk.should_shutdown() { break; }
+}
+
+sdk.shutdown(musterbox_sdk::ShutdownMode::Graceful)?;
+```
 
 ## Error Handling
 
-All fallible operations return `Result<T, MbxRuntimeError>`. The error type includes:
+See `RUNTIME_ERROR_CODES.md` for the full `RuntimeErrorCode` list (queue-full,
+invalid state transitions, shutdown timeouts, panic containment, etc.).
 
-- `code: MbxRuntimeErrorCode` — machine-readable error code (MBX-RUNTIME-NNN).
-- `message: String` — human-readable error description.
-- `context: Option<ErrorContext>` — additional diagnostic information.
+## Related Documents
 
-See [RUNTIME_ERROR_CODES.md](RUNTIME_ERROR_CODES.md) for the complete list of error codes.
-
-## Thread Safety
-
-- `Runtime` is `Send + Sync` — it can be shared across threads via `Arc<Runtime>`.
-- `poll()` must be called from a single thread (typically the main thread).
-- `send_command()` can be called from any thread.
-- `update()` (manual mode) must be called from a single thread.
-
-See [RUNTIME_THREAD_SAFETY.md](../security/RUNTIME_THREAD_SAFETY.md) for details.
-
-## Engine-Specific Integration Notes
-
-### Unity
-
-- Call `poll()` from `MonoBehaviour.Update()`.
-- The adapter is called on the main thread — safe to access Unity APIs.
-- Use `DontDestroyOnLoad` on the runtime GameObject to persist across scene loads.
-- Call `shutdown()` from `OnApplicationQuit()`.
-
-### Godot
-
-- Call `poll()` from `_process(delta)`.
-- The adapter is called on the main thread — safe to access the scene tree.
-- Use `get_tree().get_root().add_child()` for runtime-owned nodes.
-- Call `shutdown()` from `_exit_tree()`.
-
-### Custom Engines
-
-- Call `poll()` from your main loop after rendering.
-- Call `update()` from your main loop before `poll()` (manual mode).
-- The adapter is called on the thread that calls `poll()`.
-- Ensure `poll()` is called at least once every 100ms to avoid stale event warnings.
+- `docs/integration/RUNTIME_ERROR_CODES.md`
+- `docs/security/RUNTIME_THREAD_SAFETY.md`
+- `docs/security/RUNTIME_PANIC_CONTAINMENT.md`
+- `docs/compatibility/RUNTIME_MODES.md`
+- ADR-019 through ADR-025 (runtime ownership, queues, modes, cancellation,
+  supervision), ADR-050 (panic containment)

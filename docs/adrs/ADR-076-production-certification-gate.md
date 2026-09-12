@@ -29,7 +29,7 @@ failure at any gate stops the release:
    licenses, sources) and `cargo audit` must exit 0.
 4. **Certification gate** — `musterbox certify --suite all --matrix`
    (wrapped by `scripts/run-certification.sh`) must exit 0 with verdict
-   `PRODUCTION READY` (52/52 passed, 0 failed, 0 errored). Timing is
+   `PRODUCTION READY` (54/54 passed, 0 failed, 0 errored). Timing is
    bounded: full suite < 5 minutes, smoke subset < 30 seconds, standalone
    matrix < 10 seconds.
 5. **Artifact gate** — the report

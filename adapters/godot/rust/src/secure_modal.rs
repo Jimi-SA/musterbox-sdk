@@ -24,9 +24,11 @@
 //! buffer auto-clears on focus loss and the pad rate-limits wrong attempts
 //! (3 tries, then a timed lockout).
 //!
-//! Backend work runs on worker threads (`reqwest::blocking`); results are
-//! marshalled back to the Godot main thread through mpsc channels drained in
-//! `process`. Worker threads never touch Godot objects.
+//! Backend work runs on worker threads through the SDK-core `PurchaseClient`;
+//! results are marshalled back to the Godot main thread through mpsc channels
+//! drained in `process`. Worker threads never touch Godot objects, and no
+//! networking crate (and no backend endpoint path) lives in this adapter — the
+//! purchase client in `musterbox_sdk::purchase` owns all of it.
 
 use std::sync::mpsc::{self, Receiver};
 
@@ -43,7 +45,9 @@ use gdext::classes::{
 use gdext::global::{HorizontalAlignment, Key, MouseButton};
 use gdext::prelude::*;
 
-use musterbox_sdk::SDK_VERSION;
+use musterbox_sdk::purchase::{
+    MintRequest, PinVerifyOutcome, PurchaseClient, PurchasePreflight, VerifyRequest,
+};
 
 /// The wallet PIN is a fixed 4-digit code (matching the mobile wallet).
 const PIN_MAX: usize = 4;
@@ -117,8 +121,7 @@ struct PurchaseContext {
     amount: f64,
     destination: String,
     purchase_id: String,
-    base_url: String,
-    access_token: String,
+    client: PurchaseClient,
     amount_label: String,
     amount_str: String,
     item_name: String,
@@ -163,120 +166,24 @@ enum PendingOutcome {
     Failed { code: String, message: String },
 }
 
-/// Minimal internal HTTP POST. Worker-thread only; never touches Godot.
-fn post_json(
-    base_url: &str,
-    path: &str,
-    token: &str,
-    body: &serde_json::Value,
-    extra_headers: &[(&str, &str)],
-) -> Result<(i32, String), String> {
-    let client = reqwest::blocking::Client::builder()
-        .build()
-        .map_err(|e| e.to_string())?;
-    let url = format!("{}{}", base_url.trim_end_matches('/'), path);
-    let mut request = client.post(url).json(body);
-    if !token.is_empty() {
-        request = request.bearer_auth(token);
-    }
-    for (key, value) in extra_headers {
-        request = request.header(*key, *value);
-    }
-    let response = request.send().map_err(|e| e.to_string())?;
-    let status = response.status().as_u16() as i32;
-    let text = response.text().unwrap_or_default();
-    Ok((status, text))
-}
-
-/// Worker-thread pre-flight + one-time backend PIN session mint.
+/// Worker-thread pre-flight + one-time backend PIN session mint. Delegates to
+/// the SDK-core [`PurchaseClient`], which owns the env-integrity check, the
+/// `ENV_COMPROMISED` audit report and the one-time PIN session mint endpoint.
 fn run_mint(ctx: &PurchaseContext) -> MintOutcome {
-    let env = musterbox_ffi::security::check_environment_integrity();
-
-    let mut detected: Vec<String> = Vec::new();
-    for risk in &env.risks {
-        if risk.detected || ctx.test_forced_risks.iter().any(|name| name == risk.name) {
-            detected.push(risk.name.to_string());
-        }
-    }
-
-    if !detected.is_empty() {
-        let has_critical = detected
-            .iter()
-            .any(|name| name == "DEVICE_ROOTED" || name == "DEBUGGER_ATTACHED");
-        let level = if has_critical { "COMPROMISED" } else { "WARN" };
-        let body = serde_json::json!({
-            "event_type": "ENV_COMPROMISED",
-            "details": {
-                "item_id": ctx.item_id,
-                "amount": ctx.amount,
-                "purchase_id": ctx.purchase_id,
-                "risks": detected,
-                "level": level,
-            },
-        });
-        let _ = post_json(
-            &ctx.base_url,
-            "/security/events",
-            &ctx.access_token,
-            &body,
-            &[],
-        );
-        return MintOutcome::Blocked {
-            level: level.to_string(),
-            risks: detected,
-        };
-    }
-
-    let env_payload = serde_json::json!({
-        "risks": detected,
-        "level": env.level,
-        "platform": musterbox_ffi::security::platform(),
-        "sdkVersion": SDK_VERSION,
-        "details": { "device": "godot" },
-        "item_id": ctx.item_id,
-        "amount": ctx.amount,
-    });
-    let body = serde_json::json!({ "env_integrity_payload": env_payload });
-
-    match post_json(
-        &ctx.base_url,
-        "/security/pin-session",
-        &ctx.access_token,
-        &body,
-        &[],
-    ) {
-        Ok((status, text)) if (200..300).contains(&status) => {
-            let parsed: serde_json::Value =
-                serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
-            let sid = parsed
-                .get("sessionId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            let stok = parsed
-                .get("sessionToken")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            if sid.is_empty() || stok.is_empty() {
-                MintOutcome::Failed {
-                    status,
-                    message: "pin-session response missing sessionId/sessionToken".into(),
-                }
-            } else {
-                MintOutcome::Ready {
-                    session_id: sid,
-                    session_token: stok,
-                }
-            }
-        }
-        Ok((status, text)) => MintOutcome::Failed {
-            status,
-            message: text,
+    let request = MintRequest {
+        details: serde_json::json!({ "device": "godot" }),
+        forced_risks: ctx.test_forced_risks.clone(),
+        ..MintRequest::new(ctx.item_id.clone(), ctx.amount, ctx.purchase_id.clone())
+    };
+    match ctx.client.mint_pin_session(&request) {
+        Ok(PurchasePreflight::Ready { session }) => MintOutcome::Ready {
+            session_id: session.session_id,
+            session_token: session.session_token,
         },
+        Ok(PurchasePreflight::Blocked { level, risks }) => MintOutcome::Blocked { level, risks },
         Err(e) => MintOutcome::Failed {
             status: 0,
-            message: e,
+            message: e.to_string(),
         },
     }
 }
@@ -288,74 +195,25 @@ fn run_verify(
     session_token: &str,
     pin: &str,
 ) -> VerifyOutcome {
-    let body = serde_json::json!({
-        "pin": pin,
-        "amount": ctx.amount.to_string(),
-        "destinationAddress": ctx.destination,
-        "idempotencyKey": ctx.purchase_id,
-    });
-    let path = format!("/security/pin-session/{session_id}/verify");
-    let headers = [("x-secure-session", session_token)];
-    match post_json(&ctx.base_url, &path, &ctx.access_token, &body, &headers) {
-        Ok((status, text)) if (200..300).contains(&status) => {
-            let parsed: serde_json::Value =
-                serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
-            let valid = parsed
-                .get("valid")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            if valid {
-                VerifyOutcome::Ok {
-                    status,
-                    payload: text,
-                }
-            } else {
-                let locked = parsed
-                    .get("locked")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false);
-                VerifyOutcome::WrongPin { locked }
-            }
-        }
-        Ok((status, text)) => {
-            let parsed: serde_json::Value =
-                serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
-            // The API wraps errors as {"error": {"code", "message", "status"}},
-            // but Nest's plain BadRequest shape uses top-level "message".
-            let error = parsed.get("error");
-            let message = error
-                .and_then(|e| e.get("message"))
-                .and_then(|v| v.as_str())
-                .or_else(|| parsed.get("message").and_then(|v| v.as_str()))
-                .unwrap_or("")
-                .to_string();
-            let code = error
-                .and_then(|e| e.get("code"))
-                .and_then(|v| v.as_str())
-                .or_else(|| parsed.get("code").and_then(|v| v.as_str()))
-                .or_else(|| parsed.get("message").and_then(|v| v.as_str()))
-                .or_else(|| {
-                    error
-                        .and_then(|e| e.get("message"))
-                        .and_then(|v| v.as_str())
-                })
-                .unwrap_or("")
-                .to_string();
-            let code = if code.is_empty() {
-                format!("VERIFY_FAILED_{status}")
-            } else {
-                code
-            };
-            VerifyOutcome::Failed {
-                status,
-                code,
-                message,
-            }
-        }
+    let request = VerifyRequest::new(ctx.amount, ctx.destination.clone(), ctx.purchase_id.clone());
+    match ctx
+        .client
+        .verify_pin(session_id, session_token, pin, &request)
+    {
+        Ok(PinVerifyOutcome::Valid { payload }) => VerifyOutcome::Ok {
+            status: 200,
+            payload: serde_json::to_string(&payload).unwrap_or_default(),
+        },
+        Ok(PinVerifyOutcome::WrongPin { locked, .. }) => VerifyOutcome::WrongPin { locked },
+        Ok(PinVerifyOutcome::Failed { code, message }) => VerifyOutcome::Failed {
+            status: 0,
+            code,
+            message,
+        },
         Err(e) => VerifyOutcome::Failed {
             status: 0,
             code: "VERIFY_TRANSPORT".into(),
-            message: e,
+            message: e.to_string(),
         },
     }
 }
@@ -465,16 +323,21 @@ impl SecurePinModal {
         if self.purchase.is_some() {
             return 3;
         }
-        if access_token.to_string().is_empty() || base_url.to_string().is_empty() {
+        let base_url = base_url.to_string();
+        let access_token = access_token.to_string();
+        if access_token.is_empty() || base_url.is_empty() {
             return 2;
         }
+        let client = match PurchaseClient::new(&base_url, Some(&access_token)) {
+            Ok(client) => client,
+            Err(_) => return 2,
+        };
         let ctx = PurchaseContext {
             item_id: item_id.to_string(),
             amount,
             destination: destination.to_string(),
             purchase_id: purchase_id.to_string(),
-            base_url: base_url.to_string(),
-            access_token: access_token.to_string(),
+            client,
             amount_label: amount_label.to_string(),
             amount_str: format!("${amount:.2}"),
             item_name: item_name.to_string(),

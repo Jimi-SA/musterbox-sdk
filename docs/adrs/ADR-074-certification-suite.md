@@ -20,7 +20,7 @@ release-blocking acceptance gate.
 ## Decision
 
 Introduce a dedicated `musterbox-certification` crate that owns a
-deterministic, offline certification suite of **52 tests across 9
+deterministic, offline certification suite of **54 tests across 9
 categories**:
 
 | Category | Code | Tests | Covers |
@@ -31,7 +31,7 @@ categories**:
 | Session | `SESS` | 6 | lifecycle, refresh, single-flight, logout/revoke, expiry, redaction |
 | Events | `EVT` | 7 | acceptance, delivery, ordering, validation, backpressure, journal, bundles |
 | Protocol | `PROT` | 6 | negotiation, version rules, partial compat, envelopes, validation |
-| Platform | `PLAT` | 6 | engine minimums, versions, platforms, backend minimum, checksums |
+| Platform | `PLAT` | 8 | engine minimums, versions, platforms, backend minimum, checksums, ABI surface |
 | Configuration | `CONF` | 6 | default validity, warnings, rejection, modes, redaction, parsing |
 | Security | `SEC` | 7 | secret detection, redaction, offline operation, panic containment, FFI |
 

@@ -12,10 +12,10 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-musterbox-core = { version = "0.1", path = "../musterbox-core" }
-musterbox-config = { version = "0.1", path = "../musterbox-config" }
-musterbox-protocol = { version = "0.1", path = "../musterbox-protocol" }
-musterbox-runtime = { version = "0.1", path = "../musterbox-runtime" }
+musterbox-core = { path = "../musterbox-core" }
+musterbox-config = { path = "../musterbox-config" }
+musterbox-protocol = { path = "../musterbox-protocol" }
+musterbox-runtime = { path = "../musterbox-runtime" }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde.workspace = true
 serde_json.workspace = true

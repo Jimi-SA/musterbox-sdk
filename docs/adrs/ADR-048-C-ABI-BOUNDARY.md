@@ -35,12 +35,21 @@ The `musterbox-ffi` crate provides a C ABI surface with these design principles:
 ### Error codes
 
 | Code | Meaning |
-|---|---|
+|---|---|---|
 | MBX_FFI_OK (0) | Success |
 | MBX_FFI_ERROR (1) | Generic SDK error |
 | MBX_FFI_NULL_HANDLE (2) | Null pointer passed where handle expected |
 | MBX_FFI_INVALID_ARGUMENT (3) | Invalid argument value |
 | MBX_FFI_PANIC_CAUGHT (4) | Rust panic was caught |
+
+### Auth boundary (since 22C)
+
+`musterbox_authenticate` takes a credentials JSON payload
+(`{"identifier": "...", "password": "..."}`) and returns the SDK session id via
+`MusterBoxString`. The FFI boundary **never** carries tokens: the SDK owns the
+session/token lifecycle (refresh, logout, expiry). Hosts only hand over
+credentials and read back a session id. ABI version moved to **1.1.0**
+(`0x00010100`) for the signature change. See ADR-082 for the SDK-side flow.
 
 ## Consequences
 

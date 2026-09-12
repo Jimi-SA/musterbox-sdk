@@ -27,3 +27,23 @@ Cargo.lock
 # Generated
 *.log
 *.tmp
+
+# Node / npm
+node_modules/
+**/node_modules/
+package-lock.json
+*.tgz
+
+# JavaScript SDK build output
+packages/*/lib/
+packages/*/dist/
+packages/sdk-wasm/generated/
+
+# Cocos adapter build output
+adapters/cocos/dist/
+adapters/cocos/build-tests/
+
+# Cocos Creator editor caches (regenerated on every build)
+adapters/cocos/demo/library/
+adapters/cocos/demo/temp/
+adapters/cocos/demo/profiles/

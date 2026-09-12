@@ -3,14 +3,60 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use musterbox_storage::journal::{EventJournal, StorageClock};
+use clap::Subcommand;
+use musterbox_storage::journal::EventJournal;
 use musterbox_storage::{
     AcknowledgeRequest, ClaimRequest, LeaseOwnerId, MemoryEventJournal, ReleaseClaimRequest,
-    StorageBackendKind, StorageConfig, STORAGE_SCHEMA_VERSION,
+    STORAGE_SCHEMA_VERSION, StorageBackendKind, StorageConfig,
 };
 
 #[cfg(feature = "sqlite")]
 use musterbox_storage::SqliteEventJournal;
+
+#[derive(Debug, Subcommand)]
+pub enum StorageAction {
+    /// Display storage diagnostics and event counts
+    Inspect {
+        /// Path to SQLite database (default: in-memory journal)
+        #[arg(short, long)]
+        db: Option<PathBuf>,
+        /// JSON output for programmatic use
+        #[arg(long)]
+        json: bool,
+    },
+    /// Verify database integrity and schema version
+    Verify {
+        /// Path to SQLite database
+        #[arg(short, long)]
+        db: PathBuf,
+    },
+    /// Run a full journal lifecycle smoke test
+    Smoke,
+    /// Recover expired claims back to pending
+    Recover {
+        /// Path to SQLite database
+        #[arg(short, long)]
+        db: PathBuf,
+    },
+    /// Run retention and compaction
+    Compact {
+        /// Path to SQLite database
+        #[arg(short, long)]
+        db: PathBuf,
+        /// Show what would be done without making changes
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Load deterministic test fixture events
+    Fixtures {
+        /// Path to SQLite database
+        #[arg(short, long)]
+        db: PathBuf,
+        /// Required acknowledgement that test data should be loaded
+        #[arg(long)]
+        test_data: bool,
+    },
+}
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -29,11 +75,14 @@ fn format_age(ms: u64) -> String {
     let hours = mins / 60;
     let days = hours / 24;
     if days > 0 {
-        format!("{days}d {hours % 24}h")
+        let h = hours % 24;
+        format!("{days}d {h}h")
     } else if hours > 0 {
-        format!("{hours}h {mins % 60}m")
+        let m = mins % 60;
+        format!("{hours}h {m}m")
     } else if mins > 0 {
-        format!("{mins}m {secs % 60}s")
+        let s = secs % 60;
+        format!("{mins}m {s}s")
     } else {
         format!("{secs}s")
     }
@@ -53,9 +102,11 @@ fn format_bytes(bytes: u64) -> String {
 
 #[cfg(feature = "sqlite")]
 fn open_sqlite(path: &std::path::Path) -> Result<SqliteEventJournal, String> {
-    let mut config = StorageConfig::default();
-    config.backend = StorageBackendKind::Sqlite;
-    config.database_path = Some(path.to_string_lossy().into_owned());
+    let config = StorageConfig {
+        backend: StorageBackendKind::Sqlite,
+        database_path: Some(path.to_string_lossy().into_owned()),
+        ..StorageConfig::default()
+    };
     let clock = Arc::new(musterbox_storage::SystemClock);
     SqliteEventJournal::open(&path.to_string_lossy(), config, clock)
         .map_err(|e| format!("Failed to open database: {e}"))
@@ -132,7 +183,10 @@ pub fn cmd_storage_inspect(database: Option<&PathBuf>, json_output: bool) {
                         println!();
                         println!("  Status:          {:?}", h.status);
                         println!("  Backend:         {:?}", h.backend);
-                        println!("  Schema version:  {} (latest: {})", d.schema_version, STORAGE_SCHEMA_VERSION);
+                        println!(
+                            "  Schema version:  {} (latest: {})",
+                            d.schema_version, STORAGE_SCHEMA_VERSION
+                        );
                         println!("  Migration:       {}", d.migration_status);
                         println!("  Writable:        {}", h.writable);
                         println!();
@@ -217,7 +271,10 @@ pub fn cmd_storage_inspect(database: Option<&PathBuf>, json_output: bool) {
                 println!();
                 println!("  Status:          {:?}", h.status);
                 println!("  Backend:         memory");
-                println!("  Schema version:  {} (latest: {})", d.schema_version, STORAGE_SCHEMA_VERSION);
+                println!(
+                    "  Schema version:  {} (latest: {})",
+                    d.schema_version, STORAGE_SCHEMA_VERSION
+                );
                 println!("  Writable:        {}", h.writable);
                 println!();
                 println!("Event counts:");
@@ -239,7 +296,7 @@ pub fn cmd_storage_inspect(database: Option<&PathBuf>, json_output: bool) {
 // ── storage verify ─────────────────────────────────────────────────────────
 
 /// Storage verification — schema, migration, integrity sampling.
-pub fn cmd_storage_verify(database: &PathBuf) -> Result<(), String> {
+pub fn cmd_storage_verify(database: &std::path::Path) -> Result<(), String> {
     #[cfg(feature = "sqlite")]
     {
         let journal = open_sqlite(database)?;
@@ -260,7 +317,14 @@ pub fn cmd_storage_verify(database: &PathBuf) -> Result<(), String> {
             "  Integrity check:  {}",
             if report.integrity_ok { "OK" } else { "FAILED" }
         );
-        println!("  WAL checkpoint:   {}", if report.wal_checkpoint_ok { "OK" } else { "FAILED" });
+        println!(
+            "  WAL checkpoint:   {}",
+            if report.wal_checkpoint_ok {
+                "OK"
+            } else {
+                "FAILED"
+            }
+        );
         println!("  Total events:     {}", report.total_events);
         println!("  Pending:          {}", report.pending_events);
         println!("  Claimed:          {}", report.claimed_events);
@@ -269,10 +333,7 @@ pub fn cmd_storage_verify(database: &PathBuf) -> Result<(), String> {
         println!("  Dead letter:      {}", report.dead_letter_events);
         println!("  Discarded:        {}", report.discarded_events);
         if report.corruption_count > 0 {
-            println!(
-                "  Corruption count: {} (CRITICAL)",
-                report.corruption_count
-            );
+            println!("  Corruption count: {} (CRITICAL)", report.corruption_count);
         }
 
         println!();
@@ -292,10 +353,7 @@ pub fn cmd_storage_verify(database: &PathBuf) -> Result<(), String> {
             println!("Verification PASSED — database is healthy.");
             Ok(())
         } else {
-            println!(
-                "Verification FAILED — {} error(s):",
-                errors.len()
-            );
+            println!("Verification FAILED — {} error(s):", errors.len());
             for err in &errors {
                 println!("  - {err}");
             }
@@ -346,7 +404,10 @@ pub fn cmd_storage_smoke() -> Result<(), String> {
                 )
                 .map_err(|e| format!("Append failed: {e}"))?;
             event_id = ev.storage_id;
-            println!("  [2] Appended event {} (id={}).", ev.message_id, ev.storage_id);
+            println!(
+                "  [2] Appended event {} (id={}).",
+                ev.message_id, ev.storage_id
+            );
 
             let claimed = journal
                 .claim_pending(ClaimRequest {
@@ -400,7 +461,9 @@ pub fn cmd_storage_smoke() -> Result<(), String> {
                 .map_err(|e| format!("Acknowledge failed: {e}"))?;
             println!("  [6] Acknowledged event.");
 
-            let health = journal.health().map_err(|e| format!("Health check failed: {e}"))?;
+            let health = journal
+                .health()
+                .map_err(|e| format!("Health check failed: {e}"))?;
             println!(
                 "  [7] Health: status={:?}, pending={}, acknowledged={}.",
                 health.status, health.pending_events, health.acknowledged_events,
@@ -486,7 +549,10 @@ pub fn cmd_storage_smoke() -> Result<(), String> {
                 ts,
             )
             .map_err(|e| format!("Append failed: {e}"))?;
-        println!("  [2] Appended event {} (id={}).", ev.message_id, ev.storage_id);
+        println!(
+            "  [2] Appended event {} (id={}).",
+            ev.message_id, ev.storage_id
+        );
 
         let claimed = journal
             .claim_pending(ClaimRequest {
@@ -540,7 +606,9 @@ pub fn cmd_storage_smoke() -> Result<(), String> {
             .map_err(|e| format!("Acknowledge failed: {e}"))?;
         println!("  [6] Acknowledged event.");
 
-        let health = journal.health().map_err(|e| format!("Health check failed: {e}"))?;
+        let health = journal
+            .health()
+            .map_err(|e| format!("Health check failed: {e}"))?;
         println!(
             "  [7] Health: status={:?}, pending={}, acknowledged={}.",
             health.status, health.pending_events, health.acknowledged_events,
@@ -558,7 +626,7 @@ pub fn cmd_storage_smoke() -> Result<(), String> {
 // ── storage recover ────────────────────────────────────────────────────────
 
 /// Storage recovery — recover expired claims.
-pub fn cmd_storage_recover(database: &PathBuf) -> Result<(), String> {
+pub fn cmd_storage_recover(database: &std::path::Path) -> Result<(), String> {
     #[cfg(feature = "sqlite")]
     {
         let journal = open_sqlite(database)?;
@@ -585,7 +653,10 @@ pub fn cmd_storage_recover(database: &PathBuf) -> Result<(), String> {
         } else if report.claims_inspected == 0 {
             println!("No active claims found. Nothing to recover.");
         } else {
-            println!("No expired claims found. All {} claim(s) are within their lease window.", report.claims_inspected);
+            println!(
+                "No expired claims found. All {} claim(s) are within their lease window.",
+                report.claims_inspected
+            );
         }
 
         Ok(())
@@ -601,7 +672,7 @@ pub fn cmd_storage_recover(database: &PathBuf) -> Result<(), String> {
 // ── storage compact ────────────────────────────────────────────────────────
 
 /// Storage compaction — run retention and compaction.
-pub fn cmd_storage_compact(database: &PathBuf, dry_run: bool) -> Result<(), String> {
+pub fn cmd_storage_compact(database: &std::path::Path, dry_run: bool) -> Result<(), String> {
     #[cfg(feature = "sqlite")]
     {
         let journal = open_sqlite(database)?;
@@ -610,31 +681,44 @@ pub fn cmd_storage_compact(database: &PathBuf, dry_run: bool) -> Result<(), Stri
             .compact(ts, dry_run)
             .map_err(|e| format!("Compaction failed: {e}"))?;
 
-        println!("MusterBox Storage — Compaction{}", if dry_run { " (dry run)" } else { "" });
+        println!(
+            "MusterBox Storage — Compaction{}",
+            if dry_run { " (dry run)" } else { "" }
+        );
         println!();
         println!("Retention results:");
-        println!("  Acknowledged removed: {}", report.retention.acknowledged_removed);
-        println!("  Rejected removed:     {}", report.retention.rejected_removed);
-        println!("  Dead letter removed:  {}", report.retention.dead_letter_removed);
-        println!("  Discarded removed:    {}", report.retention.discarded_removed);
+        println!(
+            "  Acknowledged removed: {}",
+            report.retention.acknowledged_removed
+        );
+        println!(
+            "  Rejected removed:     {}",
+            report.retention.rejected_removed
+        );
+        println!(
+            "  Dead letter removed:  {}",
+            report.retention.dead_letter_removed
+        );
+        println!(
+            "  Discarded removed:    {}",
+            report.retention.discarded_removed
+        );
         println!("  Total removed:        {}", report.retention.total_removed);
         println!();
 
-        match (report.database_bytes_before, report.database_bytes_after) {
-            (Some(before), Some(after)) => {
-                let reclaimed = before.saturating_sub(after);
-                println!("  Database before:    {}", format_bytes(before));
-                println!("  Database after:     {}", format_bytes(after));
-                println!("  Space reclaimed:    {}", format_bytes(reclaimed));
-            }
-            _ => {}
+        if let (Some(before), Some(after)) =
+            (report.database_bytes_before, report.database_bytes_after)
+        {
+            let reclaimed = before.saturating_sub(after);
+            println!("  Database before:    {}", format_bytes(before));
+            println!("  Database after:     {}", format_bytes(after));
+            println!("  Space reclaimed:    {}", format_bytes(reclaimed));
         }
 
+        println!();
         if dry_run {
-            println!();
             println!("This was a dry run. No changes were made.");
         } else {
-            println!();
             println!(
                 "Compaction complete — {} event(s) removed.",
                 report.retention.total_removed,
@@ -654,13 +738,14 @@ pub fn cmd_storage_compact(database: &PathBuf, dry_run: bool) -> Result<(), Stri
 // ── storage fixtures ───────────────────────────────────────────────────────
 
 /// Storage fixtures — load test fixtures.
-pub fn cmd_storage_fixtures(database: &PathBuf, explicit_test_data: bool) -> Result<(), String> {
+pub fn cmd_storage_fixtures(
+    database: &std::path::Path,
+    explicit_test_data: bool,
+) -> Result<(), String> {
     if !explicit_test_data {
-        return Err(
-            "Refusing to load test data without --test-data flag. \
+        return Err("Refusing to load test data without --test-data flag. \
              This prevents accidental pollution of production databases."
-                .into(),
-        );
+            .into());
     }
 
     #[cfg(feature = "sqlite")]
@@ -668,65 +753,72 @@ pub fn cmd_storage_fixtures(database: &PathBuf, explicit_test_data: bool) -> Res
         let journal = open_sqlite(database)?;
         let ts = now_ms();
 
-        let fixtures: Vec<(&str, Vec<u8>, Option<&str>, Option<&str>, Option<u64>, Option<&str>)> =
-            vec![
-                (
-                    "test.player.move",
-                    br#"{"player_id":"test-001","x":10,"y":20,"z":0}"#.to_vec(),
-                    Some("test-session"),
-                    Some("test-game"),
-                    Some(1),
-                    Some("test-scope"),
-                ),
-                (
-                    "test.player.join",
-                    br#"{"player_id":"test-001","display_name":"Test Player"}"#.to_vec(),
-                    Some("test-session"),
-                    Some("test-game"),
-                    Some(2),
-                    Some("test-scope"),
-                ),
-                (
-                    "test.session.start",
-                    br#"{"session_id":"test-session","platform":"test"}"#.to_vec(),
-                    Some("test-session"),
-                    Some("test-game"),
-                    Some(3),
-                    Some("test-scope"),
-                ),
-                (
-                    "test.item.pickup",
-                    br#"{"player_id":"test-001","item_id":"sword-01","quantity":1}"#.to_vec(),
-                    Some("test-session"),
-                    Some("test-game"),
-                    Some(4),
-                    Some("test-scope"),
-                ),
-                (
-                    "test.chat.send",
-                    br#"{"player_id":"test-001","channel":"global","message":"hello"}"#.to_vec(),
-                    Some("test-session"),
-                    Some("test-game"),
-                    Some(5),
-                    Some("test-scope"),
-                ),
-                (
-                    "test.quest.complete",
-                    br#"{"player_id":"test-001","quest_id":"tutorial-01","xp":100}"#.to_vec(),
-                    Some("test-session"),
-                    Some("test-game"),
-                    Some(6),
-                    Some("test-scope"),
-                ),
-                (
-                    "test.achievement.unlock",
-                    br#"{"player_id":"test-001","achievement_id":"first-kill"}"#.to_vec(),
-                    Some("test-session"),
-                    Some("test-game"),
-                    Some(7),
-                    Some("test-scope"),
-                ),
-            ];
+        type Fixture = (
+            &'static str,
+            Vec<u8>,
+            Option<&'static str>,
+            Option<&'static str>,
+            Option<u64>,
+            Option<&'static str>,
+        );
+        let fixtures: Vec<Fixture> = vec![
+            (
+                "test.player.move",
+                br#"{"player_id":"test-001","x":10,"y":20,"z":0}"#.to_vec(),
+                Some("test-session"),
+                Some("test-game"),
+                Some(1),
+                Some("test-scope"),
+            ),
+            (
+                "test.player.join",
+                br#"{"player_id":"test-001","display_name":"Test Player"}"#.to_vec(),
+                Some("test-session"),
+                Some("test-game"),
+                Some(2),
+                Some("test-scope"),
+            ),
+            (
+                "test.session.start",
+                br#"{"session_id":"test-session","platform":"test"}"#.to_vec(),
+                Some("test-session"),
+                Some("test-game"),
+                Some(3),
+                Some("test-scope"),
+            ),
+            (
+                "test.item.pickup",
+                br#"{"player_id":"test-001","item_id":"sword-01","quantity":1}"#.to_vec(),
+                Some("test-session"),
+                Some("test-game"),
+                Some(4),
+                Some("test-scope"),
+            ),
+            (
+                "test.chat.send",
+                br#"{"player_id":"test-001","channel":"global","message":"hello"}"#.to_vec(),
+                Some("test-session"),
+                Some("test-game"),
+                Some(5),
+                Some("test-scope"),
+            ),
+            (
+                "test.quest.complete",
+                br#"{"player_id":"test-001","quest_id":"tutorial-01","xp":100}"#.to_vec(),
+                Some("test-session"),
+                Some("test-game"),
+                Some(6),
+                Some("test-scope"),
+            ),
+            (
+                "test.achievement.unlock",
+                br#"{"player_id":"test-001","achievement_id":"first-kill"}"#.to_vec(),
+                Some("test-session"),
+                Some("test-game"),
+                Some(7),
+                Some("test-scope"),
+            ),
+        ];
 
         println!("MusterBox Storage — Loading Test Fixtures");
         println!();

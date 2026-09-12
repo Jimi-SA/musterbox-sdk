@@ -22,8 +22,8 @@ base64 = "0.22"
 hmac = "0.12"
 sha2 = "0.10"
 
-musterbox-protocol = { version = "0.1", path = "../musterbox-protocol" }
-musterbox-config = { version = "0.1", path = "../musterbox-config" }
-musterbox-transport = { version = "0.1", path = "../musterbox-transport" }
-musterbox-runtime = { version = "0.1", path = "../musterbox-runtime" }
-musterbox-session = { version = "0.1", path = "../musterbox-session" }
+musterbox-protocol = { path = "../musterbox-protocol" }
+musterbox-config = { path = "../musterbox-config" }
+musterbox-transport = { path = "../musterbox-transport" }
+musterbox-runtime = { path = "../musterbox-runtime" }
+musterbox-session = { path = "../musterbox-session" }

@@ -12,13 +12,16 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-musterbox-runtime = { version = "0.1", path = "../musterbox-runtime" }
-musterbox-protocol = { version = "0.1", path = "../musterbox-protocol" }
-musterbox-config = { version = "0.1", path = "../musterbox-config" }
-musterbox-client = { version = "0.1", path = "../musterbox-client" }
-musterbox-event-plane = { version = "0.1", path = "../musterbox-event-plane" }
-musterbox-session = { version = "0.1", path = "../musterbox-session" }
-musterbox-storage = { version = "0.1", path = "../musterbox-storage" }
+musterbox-runtime = { path = "../musterbox-runtime" }
+musterbox-protocol = { path = "../musterbox-protocol" }
+musterbox-config = { path = "../musterbox-config" }
+musterbox-client = { path = "../musterbox-client" }
+musterbox-event-plane = { path = "../musterbox-event-plane" }
+musterbox-session = { path = "../musterbox-session" }
+musterbox-storage = { path = "../musterbox-storage" }
+musterbox-transport = { path = "../musterbox-transport" }
+musterbox-native = { path = "../musterbox-native" }
+musterbox-time = { path = "../musterbox-time" }
 
 uuid = { workspace = true, features = ["v4"] }
 serde = { workspace = true }

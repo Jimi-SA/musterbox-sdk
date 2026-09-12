@@ -55,11 +55,11 @@ Adapter methods are called during `poll()` on the main thread. If an adapter met
 The runtime's `poll()` method itself is wrapped in a panic boundary:
 
 ```rust
-pub fn poll(&mut self) -> Result<(), MbxRuntimeError> {
+pub fn poll(&mut self) -> Result<(), RuntimeError> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         self.drain_events();
     }))
-    .map_err(|_| MbxRuntimeError::new(MBX-RUNTIME-027, "poll() panicked"))
+    .map_err(|_| RuntimeError::new(RuntimeErrorCode::PanicContained, "poll() panicked"))
 }
 ```
 

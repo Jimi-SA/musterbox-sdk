@@ -1,0 +1,86 @@
+-- musterbox_purchases.script — MusterBox Defold purchases sample.
+--
+-- Copy into a Defold project together with the adapter (see
+-- docs/defold/INSTALL.md), attach to a game object, and run. Demonstrates the
+-- purchase JSON relays: request -> verify -> report. Native platforms only;
+-- on HTML5 purchases are unavailable (see docs/defold/KNOWN_LIMITATIONS.md).
+
+local musterbox = require("musterbox")
+
+function init(self)
+    local ok, err = musterbox.create({
+        schema_version = 1,
+        game = { game_id = "your-game-id" },
+    })
+    if not ok then
+        print("[MusterBoxPurchases] create failed: " .. tostring(err))
+        return
+    end
+    musterbox.start()
+
+    -- Pre-flight purchase request (mints a one-time PIN session).
+    local request, request_err = musterbox.purchase_request({
+        item_id = "gem_pack",
+        amount = 9.99,
+        purchase_id = "p-0001",
+    })
+    if request_err then
+        print("[MusterBoxPurchases] purchase_request rejected: "
+              .. tostring(request_err))
+        return
+    end
+    if not request.ready then
+        print("[MusterBoxPurchases] purchase blocked: level="
+              .. tostring(request.level))
+        return
+    end
+    local session = request.session
+    print("[MusterBoxPurchases] purchase_request: ready=" .. tostring(request.ready)
+          .. " session_id=" .. tostring(session.session_id)
+          .. " env_level=" .. tostring(session.env_level))
+
+    -- Single-shot server-side PIN verification.
+    local verify, verify_err = musterbox.purchase_verify({
+        session_id = session.session_id,
+        session_token = session.session_token,
+        pin = "1234",
+        amount = 9.99,
+        destination_address = "0x0000000000000000000000000000000000000000",
+        idempotency_key = "idem-0001",
+    })
+    if verify_err then
+        print("[MusterBoxPurchases] purchase_verify rejected: "
+              .. tostring(verify_err))
+        return
+    end
+    if verify.valid then
+        print("[MusterBoxPurchases] purchase_verify: valid="
+              .. tostring(verify.valid))
+    else
+        print("[MusterBoxPurchases] purchase_verify rejected: wrong_pin="
+              .. tostring(verify.wrong_pin) .. " failed="
+              .. tostring(verify.failed))
+    end
+
+    -- Best-effort security-event audit report.
+    local report, report_err = musterbox.purchase_report({
+        event_type = "pin_verified",
+        details = { purchase_id = "p-0001" },
+    })
+    if report_err then
+        print("[MusterBoxPurchases] purchase_report rejected: "
+              .. tostring(report_err))
+    else
+        print("[MusterBoxPurchases] purchase_report: reported="
+              .. tostring(report.reported))
+    end
+end
+
+function update(self, dt)
+    musterbox.poll_and_dispatch()
+end
+
+function final(self)
+    musterbox.shutdown(0)
+    musterbox.destroy()
+end

@@ -44,8 +44,9 @@ musterbox validate --file musterbox.toml --strict --json
 | Code | Meaning |
 |---|---|
 | 0 | Success |
-| 1 | General error / validation failure |
-| 2 | Configuration not found |
+| 1 | Error (validation failure, file not found, unexpected error) |
+
+Missing configuration files exit with code 1, not a distinct code.
 
 ## Environment
 

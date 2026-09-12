@@ -32,7 +32,7 @@ pub enum BuildAction {
     /// Package Unity SDK
     #[command(name = "unity")]
     Unity(PackageUnityArgs),
-    /// Package Godot adapter (placeholder)
+    /// Package Godot adapter
     #[command(name = "godot")]
     Godot,
 }

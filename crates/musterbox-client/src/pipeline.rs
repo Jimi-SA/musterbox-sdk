@@ -130,10 +130,7 @@ impl OutboundPipeline {
     }
 
     pub async fn flush_batch(&self) -> Result<(), PipelineError> {
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
+        let now_ms = musterbox_time::now_ms();
 
         let claim_req = musterbox_storage::model::ClaimRequest {
             owner: LeaseOwnerId("pipeline".into()),
@@ -201,10 +198,7 @@ impl OutboundPipeline {
         *status = PipelineStatus::Draining;
         info!("Pipeline draining events");
 
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
+        let now_ms = musterbox_time::now_ms();
 
         while let Ok(batch) = self
             .journal
@@ -249,10 +243,7 @@ impl OutboundPipeline {
     }
 
     pub fn recover_expired_claims(&self) -> Result<u64, PipelineError> {
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64;
+        let now_ms = musterbox_time::now_ms();
 
         let report = self
             .journal

@@ -40,11 +40,10 @@ We use SQLite as the initial durable journal backend, accessed through the
 
 ```rust
 // SQLite journal configuration
-journal_mode: JournalMode::Wal,
-synchronous: Synchronous::Normal,
-busy_timeout: Duration::from_secs(5),
-journal_size_limit: 64 * 1024 * 1024, // 64 MB
-foreign_keys: true,
+// pragmas applied on open
+PRAGMA journal_mode=WAL;
+PRAGMA busy_timeout=5000;
+PRAGMA foreign_keys=ON;
 ```
 
 ### WAL Mode Benefits
@@ -56,28 +55,49 @@ foreign_keys: true,
 
 ### Schema Design
 
-Events are stored in a single `events` table with a normalized transition log:
+Events are stored in a single `sdk_event_journal` table. State transitions
+are tracked via per-state timestamps:
 
 ```sql
-CREATE TABLE events (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    state         TEXT NOT NULL DEFAULT 'PENDING',
-    kind          TEXT NOT NULL,
-    conversation  TEXT NOT NULL,
-    created_at    TEXT NOT NULL,
-    updated_at    TEXT NOT NULL,
-    lease_expires TEXT,
-    retry_count   INTEGER NOT NULL DEFAULT 0,
-    fingerprint   BLOB NOT NULL,
-    envelope_len  INTEGER NOT NULL,
-    envelope      BLOB NOT NULL,
-    metadata      TEXT
+CREATE TABLE IF NOT EXISTS sdk_event_journal (
+    storage_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id TEXT NOT NULL UNIQUE,
+    content_fingerprint TEXT NOT NULL,
+    envelope_fingerprint TEXT NOT NULL,
+    session_id TEXT,
+    game_id TEXT,
+    sequence_number INTEGER,
+    sequence_scope TEXT,
+    state TEXT NOT NULL DEFAULT 'pending'
+        CHECK(state IN ('pending','claimed','acknowledged','rejected','dead_letter','discarded')),
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    persisted_at INTEGER NOT NULL,
+    last_attempt_at INTEGER,
+    acknowledged_at INTEGER,
+    rejected_at INTEGER,
+    dead_lettered_at INTEGER,
+    discarded_at INTEGER,
+    next_attempt_at INTEGER,
+    lease_owner TEXT,
+    lease_expires_at INTEGER,
+    last_error_code TEXT,
+    last_error_message TEXT,
+    canonical_envelope BLOB NOT NULL
 );
 
-CREATE INDEX idx_events_state ON events(state);
-CREATE INDEX idx_events_conversation ON events(conversation);
-CREATE INDEX idx_events_created ON events(created_at);
+CREATE INDEX IF NOT EXISTS idx_event_state ON sdk_event_journal(state);
+CREATE INDEX IF NOT EXISTS idx_event_next_attempt ON sdk_event_journal(next_attempt_at);
+CREATE INDEX IF NOT EXISTS idx_event_lease_expires ON sdk_event_journal(lease_expires_at);
+CREATE INDEX IF NOT EXISTS idx_event_session ON sdk_event_journal(session_id);
+CREATE INDEX IF NOT EXISTS idx_event_game ON sdk_event_journal(game_id);
+CREATE INDEX IF NOT EXISTS idx_event_sequence ON sdk_event_journal(sequence_scope, sequence_number);
+CREATE INDEX IF NOT EXISTS idx_event_persisted ON sdk_event_journal(persisted_at);
 ```
+
+Migration tracking and metadata live in `sdk_storage_migrations` and
+`sdk_storage_metadata`. See STORAGE_SCHEMA_VERSIONING.md for the canonical
+schema.
 
 ## Consequences
 
@@ -100,9 +120,10 @@ CREATE INDEX idx_events_created ON events(created_at);
 - **Single writer**: WAL mode allows concurrent readers but serialized writes.
   For Prompt 5 this is acceptable — event appends are the bottleneck, not
   concurrent writes.
-- **VACUUM blocking**: `VACUUM` requires exclusive access and blocks all
-  operations. Mitigated by running compaction during low-traffic periods and
-  using incremental compaction.
+- **VACUUM blocking**: SQLite does not expose incremental compaction in the
+  rusqlite bindings we use; a full `VACUUM` would require exclusive access and
+  block all operations. We therefore do not run VACUUM; compaction removes
+  rows transactionally, and `checkpoint_wal()` bounds WAL growth.
 - **No network access**: SQLite is file-based. Cannot be shared across
   devices. This is acceptable for Prompt 5's local-journal architecture.
 - **File locking**: On NFS or network filesystems, SQLite locking may not
@@ -111,8 +132,8 @@ CREATE INDEX idx_events_created ON events(created_at);
 ### Risks
 
 - **WAL file growth**: If checkpointing is not performed, the WAL file can
-  grow unbounded. Mitigation: automatic TRUNCATE checkpointing after
-  compaction and on shutdown.
+  grow unbounded. Mitigation: `SqliteEventJournal::close()` performs a TRUNCATE
+  checkpoint, and operators can invoke `checkpoint_wal()` on a schedule.
 - **Database corruption**: Filesystem corruption can damage the database.
   Mitigation: integrity checks, corruption policy (ADR-029), and backup
   recommendations.

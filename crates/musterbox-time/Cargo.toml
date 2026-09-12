@@ -1,0 +1,13 @@
+[package]
+name = "musterbox-time"
+version.workspace = true
+edition.workspace = true
+description = "Cross-platform wall clock — wasm32-safe now_ms shim for the SDK core"
+license.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Window", "Performance"] }

@@ -23,20 +23,19 @@ in `Runtime/NativeBindings.cs` must mirror a function in
 | Constant | Value | Source |
 |---|---|---|
 | `ABI_VERSION_MAJOR` | 1 | `crates/musterbox-ffi/src/lib.rs` |
-| `ABI_VERSION_MINOR` | 0 | same |
+| `ABI_VERSION_MINOR` | 2 | same |
 | `ABI_VERSION_PATCH` | 0 | same |
-| `musterbox_abi_version()` | `0x00010000` | `(MAJOR<<16)\|(MINOR<<8)\|PATCH` |
-| `MusterBoxAbi.Version` (Unity) | `0x00010000` | `Runtime/NativeTypes.cs` |
-| `dist/compatibility-manifest.json` `ffi_abi_version` | `"1.0.0"` | dist artifact |
+| `musterbox_abi_version()` | `0x00010200` | `(MAJOR<<16)\|(MINOR<<8)\|PATCH` |
+| `MusterBoxAbi.Version` (Unity) | `0x00010200` | `Runtime/NativeTypes.cs` |
+| `dist/compatibility-manifest.json` `ffi_abi_version` | `"1.2.0"` | dist artifact |
 
 `MusterBoxSdk.Initialize` calls `musterbox_abi_version()` **before** creating the
 SDK and refuses to proceed on mismatch. If the plugin is missing entirely, the
 call throws and a clear error is logged.
 
-> **Known skew (documented, not fixed in 22B):** `musterbox_sdk_version()`
-> returns the workspace crate version (`0.1.0`) while `package.json` and the
-> compatibility manifest say `1.0.0`. The ABI gate is unaffected because it keys
-> on the ABI version, not the crate version.
+`musterbox_sdk_version()` returns the workspace crate version `1.0.0`,
+matching `package.json` and the compatibility manifest — verified at runtime
+via `scripts/check-abi-symbols.sh` and the FFI `abi_contract` tests.
 
 ## 2. The 18-Export Contract
 
@@ -53,7 +52,7 @@ allocates the returned memory; see §4 for who frees it.
 | 6 | `musterbox_start` | `(handle) -> Status` | `(IntPtr)` | — |
 | 7 | `musterbox_shutdown` | `(handle, shutdown_mode: u32) -> Status` | `(IntPtr, uint)` | — |
 | 8 | `musterbox_destroy` | `(handle) -> ()` | `(IntPtr) void` | Unity (frees) |
-| 9 | `musterbox_authenticate` | `(handle, game_id, game_id_len, ctx_json, ctx_len, out_session_id) -> Status` | 6-arg | FFI (string) |
+| 9 | `musterbox_authenticate` | `(handle, auth_json, auth_json_len, out_session_id) -> Status` | 4-arg | FFI (string) |
 | 10 | `musterbox_logout` | `(handle) -> Status` | `(IntPtr)` | — |
 | 11 | `musterbox_submit_event` | `(handle, event_type, type_len, payload, payload_len, out_event_id) -> Status` | 6-arg | FFI (string) |
 | 12 | `musterbox_poll_event` | `(handle, out_event_json) -> Status` | `(IntPtr, out MusterBoxBuffer)` | FFI (buffer) |
@@ -149,8 +148,11 @@ emits the `Lifecycle` variant:
 
 ## 7. Threading & Callbacks
 
-- The ABI is **poll-based**. There are **no callbacks** in the current contract
-  (an earlier draft of `musterbox_authenticate` had a callback; it was removed).
+- The ABI is **poll-based**. There are **no callbacks** in the current contract.
+- `musterbox_authenticate` marshals a credentials JSON payload
+  (`{"identifier": "...", "password": "..."}`) and returns the SDK session id.
+  The SDK is the sole owner of the session/token lifecycle: hosts never touch
+  tokens. Refresh and logout are SDK-driven (see ADR-082).
 - All Unity calls happen on the main thread (`Update` polls events). The SDK
   itself is interior-mutability safe; Unity must still confine P/Invoke calls to
   one thread. `ThreadDispatcher` exists for main-thread marshaling of any
@@ -232,11 +234,12 @@ packaged** (no 32-bit); iOS Simulator needs a fat `.a` (see Limitations).
    `abi_contract.rs`.
 4. Document ownership + string rules in this file.
 
-## 12. Known Limitations (as of 22B)
+## 12. Known Limitations (as of 22C)
 
-- **Player context is dropped by the FFI** (`_player_context_json` is unused;
-  `authenticate` builds an empty `PlayerContext`). Unity may still send it, but it
-  has no effect. Naming also differs (Unity camelCase vs Rust snake_case).
+- `musterbox_authenticate` previously took `(game_id, ctx_json)` and fabricated a
+  session id; since 22C it takes credentials JSON and returns the real backend
+  session id (ABI 1.2.0). The old 6-arg signature is **gone** — hosts must pass
+  `{"identifier", "password"}`.
 - `MusterBoxClient` is a complete but currently unused parallel wrapper (the
   samples drive `MusterBoxSdk`). It is kept and fixed; prefer it for non-
   MonoBehaviour code.
